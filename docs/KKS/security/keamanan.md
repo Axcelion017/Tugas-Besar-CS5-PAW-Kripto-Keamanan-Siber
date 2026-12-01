@@ -1,6 +1,8 @@
-# Kebijakan Keamanan, Matriks Akses & Evaluasi OWASP — JagaMedis (`v0.3.4`)
+# Kebijakan Keamanan, Matriks Akses & Evaluasi OWASP — JagaMedis (`v0.3.5`)
 
 Dokumen ini mendefinisikan matriks kontrol akses berbasis peran (*Role-Based Access Control* / RBAC 4-Role), postur pertahanan terhadap OWASP Top 10 (Web & API 2023) dan OWASP ASVS v4.0, protokol darurat *Break-Glass*, serta prinsip arsitektur keamanan *Zero-Trust* pada **JagaMedis** (sebelumnya Resilio-Health).
+
+> **Dokumen Tugas 1 KKS Terkait (`docs/KKS/Security/`)**: [asset-inventory.md](./asset-inventory.md) | [dfd.md](./dfd.md) | [threat-model.md](./threat-model.md) | [risk-register.md](./risk-register.md) | [THREAT_MODEL.md](./THREAT_MODEL.md)
 
 ---
 

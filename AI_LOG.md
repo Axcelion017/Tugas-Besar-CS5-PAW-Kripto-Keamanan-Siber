@@ -4,6 +4,30 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-01 — Pemutakhiran Penuh Tugas 1 KKS (Opsi A) & Reorganisasi Dokumentasi ke `docs/KKS/Security/`
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `Fiksasi-Tugas-1`
+- **Tujuan**:
+  1. Memperbaiki seluruh celah dokumen **Tugas 1 Keamanan dan Komputasi Siber (KKS — Sub-CPMK 1, `sec-0.1`)** terhadap rubrik 100 poin dan menyelaraskannya dengan arsitektur berjalan **JagaMedis `v0.3.5`** (4 Peran RBAC, PostgreSQL 17 + Prisma 7, IndexedDB PWA, Web Crypto AEAD+HKDF+HMAC, REST API v1 RFC 9457, dan Docker Hardening).
+  2. Memindahkan seluruh dokumen keamanan KKS (`docs/security/*`, `docs/keamanan.md`, `docs/THREAT_MODEL.md`) ke direktori terstruktur **`docs/KKS/Security/`** beserta indeks mata kuliah **`docs/KKS/README.md`** (sejajar dengan `docs/PAW/` dan `docs/cryptography/`) sambil menjaga direktori root `security/` tetap utuh untuk skrip `./scripts/verify-hardening.sh`.
+- **Ringkasan Prompt**:
+  1. *"ini adalah tugas 1 Keamanan dan Komputasi Siber, tolong sepertinya masih kurang saat Penanda: sec-0.1 commit: 4b3c696, jadi tolong detailkan apa yang perlu dikerjakan dari yang di paste, kemudian cari juga referensi yang mendukung dan standard acuannya"*
+  2. *"OPSI A, untuk dokumen terkait yang sesuai dengan KKS ini pindahkan ke direktori KKS/Security jadi lebih memudahkan bagaimaan pembagian dokumen per mata kuliahnya"*
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `docs/KKS/README.md` (baru — indeks dokumentasi mata kuliah KKS lintas Tugas 1, Tugas 2, & Tugas 3).
+  - `docs/KKS/Security/asset-inventory.md` (diperbarui — 14 aset `AST-01`..`AST-14`, skema klasifikasi 4 tingkat, penanda 8 aset terproteksi kriptografi, standar ISO/IEC 27001:2022, ISO 27799:2016, UU PDP No. 27/2022, Permenkes No. 24/2022).
+  - `docs/KKS/Security/dfd.md` (diperbarui — pemisahan akurat zona klien PWA vs zona server Next.js 16 vs PostgreSQL internal, seluruh 10 proses `PRC-01`..`PRC-10`, 5 data store `DS-01`..`DS-05`, 4 *Trust Boundaries* `TB-1`..`TB-4`, dan 18 aliran data ber-ID `DF-01`..`DF-18`).
+  - `docs/KKS/Security/threat-model.md` (diperbarui — 16 ancaman STRIDE spesifik produk `THR-01`..`THR-16` bebas ancaman generik, perbaikan seluruh rujukan ID elemen DFD, serta penilaian $L \times I$ dan alasan kondisi produk pada setiap baris mengacu NIST SP 800-30 Rev. 1 & OWASP Risk Rating).
+  - `docs/KKS/Security/risk-register.md` (diperbarui — matriks risiko $5 \times 5$, pemilihan tegas 5 Risiko Prioritas Utama [`RSK-03`, `RSK-01`, `RSK-02`, `RSK-11`, `RSK-04`], analisis mekanisme penurunan $L$/$I$ & skor residual, pemetaan eksplisit ke Tugas 2 (`sec-0.2`) & Tugas 3 (`sec-0.3`), lampiran risiko sekunder kompatibel `RSK-05`..`RSK-12`, dan panduan demonstrasi lisan).
+  - `docs/KKS/Security/{keamanan.md,THREAT_MODEL.md,DFDImage.png,dataflowmatrix.png}` (dipindahkan & disinkronkan dari `docs/` dan `docs/security/`).
+  - `README.md` & `docs/Tugas2/KKS/LaporanTugas2_KKS.md` (pembaruan rujukan path ke `docs/KKS/Security/`).
+- **Cara Verifikasi**:
+  - Pengecekan struktur berkas `docs/KKS/Security/`, terhapusnya `docs/security/`, dan keutuhan direktori root `security/`.
+  - Pemindaian `grep` rujukan `docs/security/` (0 tautan usang pada dokumen aktif) serta verifikasi `git status -s` memastikan 6 berkas kode yang dimodifikasi sebelumnya tidak tersentuh.
+
+---
+
 ## 2026-11-26 — Core REST API v1 (Opsi A) Berstandar RFC 9457 Problem Details (`v0.3.5`)
 
 - **Tool**: Google Antigravity (Gemini Models)
