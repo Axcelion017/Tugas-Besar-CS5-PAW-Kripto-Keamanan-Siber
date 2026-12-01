@@ -1,25 +1,48 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { getUserSession, UserSession } from "@/lib/auth/auth";
 import { getPatientAuditLogsServerAction } from "@/lib/actions/audit";
-import { DashboardSkeleton } from "@/components/ui/Skeleton";
-import { IconShield, IconEye, IconCheck } from "@/components/ui/Icons";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
+import {
+  IconAlertTriangle,
+  IconCalendar,
+  IconCheck,
+  IconEye,
+  IconMessageSquare,
+  IconRefreshCw,
+  IconSearch,
+  IconShield,
+} from "@/components/ui/Icons";
 
 interface PatientNotification {
   id: string;
   senderName: string;
   senderRole: string;
-  senderFaskes?: string;
+  senderFaskes: string;
+  action: string;
   actionTitle: string;
   message: string;
   targetDoc: string;
   timestamp: string;
-  severity: "INFO" | "WARN" | "CRITICAL";
-  isRead?: boolean;
+  severity: "INFO" | "WARN";
 }
+
+const BATCH_SIZE = 5;
+
+const ACTION_OPTIONS = [
+  { value: "ALL", label: "Semua Aktivitas" },
+  { value: "VIEW_RME", label: "Pembukaan Rekam Medis" },
+  { value: "WRITE_RME", label: "Penulisan Rekam Medis" },
+  { value: "REVOKE_CONSENT", label: "Pencabutan Izin (Revoke)" },
+  { value: "BREAK_GLASS_ACCESS", label: "Akses Darurat IGD" },
+  { value: "IDOR_BLOCKED", label: "Blokir Akses Tidak Sah" },
+  { value: "HMAC_MISMATCH", label: "Peringatan Integritas" },
+  { value: "ASSIGN_DPJP", label: "Penugasan Dokter DPJP" },
+  { value: "CHECK_IN_TRIAGE", label: "Check-In & Triase" },
+  { value: "LOGIN", label: "Masuk Akun" },
+] as const;
 
 function mapAuditActionTitle(action: string): string {
   switch (action) {
@@ -50,84 +73,219 @@ function mapAuditActionTitle(action: string): string {
   }
 }
 
+function toLocalDateTimeInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
+
+function localInputToIso(value: string): string | undefined {
+  if (!value.trim()) return undefined;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed.toISOString();
+}
+
+function mapRawAuditLogs(
+  rawList: Array<{
+    id: string;
+    actorName: string;
+    actorRole: string;
+    action: string;
+    detail: string;
+    targetResource: string;
+    timestamp: Date | string;
+    severity: string;
+  }>
+): PatientNotification[] {
+  return rawList.map((log) => ({
+    id: log.id,
+    senderName: log.actorName,
+    senderRole: log.actorRole.toUpperCase(),
+    senderFaskes: "JagaMedis Audit Trail",
+    action: log.action,
+    actionTitle: mapAuditActionTitle(log.action),
+    message: log.detail,
+    targetDoc: log.targetResource,
+    timestamp: new Date(log.timestamp).toLocaleString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    severity: log.severity === "CRITICAL" || log.severity === "WARN" ? "WARN" : "INFO",
+  }));
+}
+
 export default function PasienAuditLogPage() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [notifications, setNotifications] = useState<PatientNotification[]>([]);
   const [selectedNotif, setSelectedNotif] = useState<PatientNotification | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
   const [filterSeverity, setFilterSeverity] = useState<"ALL" | "INFO" | "WARN">("ALL");
+  const [actionFilter, setActionFilter] = useState("ALL");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [fromDateTime, setFromDateTime] = useState("");
+  const [toDateTime, setToDateTime] = useState("");
+  const [loadedPage, setLoadedPage] = useState(1);
+  const [totalFiltered, setTotalFiltered] = useState(0);
 
+  const [summary, setSummary] = useState({
+    totalAll: 0,
+    info: 0,
+    warn: 0,
+  });
+
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+
+  // Debounce pencarian 300ms agar ringan di PostgreSQL
   useEffect(() => {
-    async function loadNotifications() {
-      const s = getUserSession();
-      if (!s) {
-        setIsLoading(false);
-        return;
-      }
-      setSession(s);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-      try {
-        const dbRes = await getPatientAuditLogsServerAction(s.id);
-        if (dbRes.success && dbRes.data && dbRes.data.length > 0) {
-          const mapped: PatientNotification[] = (dbRes.data as unknown as Array<{
-            id: string;
-            actorName: string;
-            actorRole: string;
-            action: string;
-            detail: string;
-            targetResource: string;
-            timestamp: Date | string;
-            severity: string;
-          }>).map((log) => ({
-            id: log.id,
-            senderName: log.actorName,
-            senderRole: log.actorRole.toUpperCase(),
-            senderFaskes: "JagaMedis Audit Trail",
-            actionTitle: mapAuditActionTitle(log.action),
-            message: log.detail,
-            targetDoc: log.targetResource,
-            timestamp: new Date(log.timestamp).toLocaleString("id-ID", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
-            severity: (log.severity === "CRITICAL" || log.severity === "WARN" ? "WARN" : "INFO") as
-              | "INFO"
-              | "WARN",
-          }));
+  const loadInitialBatch = useCallback(async () => {
+    const s = getUserSession();
+    if (!s) {
+      setIsLoading(false);
+      return;
+    }
+    setSession(s);
+    setIsLoading(true);
 
-          setNotifications(mapped);
-          setSelectedNotif(mapped[0] || null);
-        } else {
-          setNotifications([]);
-          setSelectedNotif(null);
+    try {
+      const dbRes = await getPatientAuditLogsServerAction({
+        patientId: s.id,
+        page: 1,
+        pageSize: BATCH_SIZE,
+        severity: filterSeverity,
+        action: actionFilter,
+        search: debouncedSearch,
+        fromDateTime: localInputToIso(fromDateTime),
+        toDateTime: localInputToIso(toDateTime),
+      });
+
+      if (dbRes.success && Array.isArray(dbRes.data)) {
+        const mapped = mapRawAuditLogs(dbRes.data as Parameters<typeof mapRawAuditLogs>[0]);
+        setNotifications(mapped);
+        setSelectedNotif((prev) =>
+          prev && mapped.some((m) => m.id === prev.id) ? prev : mapped[0] || null
+        );
+        setLoadedPage(1);
+        setTotalFiltered(dbRes.pagination?.totalFiltered ?? mapped.length);
+        if (dbRes.summary) {
+          setSummary(dbRes.summary);
         }
-      } catch {
+      } else {
         setNotifications([]);
         setSelectedNotif(null);
-      } finally {
-        setIsLoading(false);
+        setTotalFiltered(0);
       }
+    } catch {
+      setNotifications([]);
+      setSelectedNotif(null);
+      setTotalFiltered(0);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [filterSeverity, actionFilter, debouncedSearch, fromDateTime, toDateTime]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadInitialBatch();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [loadInitialBatch]);
+
+  const handleLoadMore = async () => {
+    if (!session || isLoadingMore || notifications.length >= totalFiltered) return;
+    const nextPage = loadedPage + 1;
+    setIsLoadingMore(true);
+    try {
+      const dbRes = await getPatientAuditLogsServerAction({
+        patientId: session.id,
+        page: nextPage,
+        pageSize: BATCH_SIZE,
+        severity: filterSeverity,
+        action: actionFilter,
+        search: debouncedSearch,
+        fromDateTime: localInputToIso(fromDateTime),
+        toDateTime: localInputToIso(toDateTime),
+      });
+
+      if (dbRes.success && Array.isArray(dbRes.data)) {
+        const mapped = mapRawAuditLogs(dbRes.data as Parameters<typeof mapRawAuditLogs>[0]);
+        setNotifications((prev) => {
+          const seen = new Set(prev.map((item) => item.id));
+          const uniqueNext = mapped.filter((item) => !seen.has(item.id));
+          return [...prev, ...uniqueNext];
+        });
+        setLoadedPage(nextPage);
+        if (dbRes.pagination) {
+          setTotalFiltered(dbRes.pagination.totalFiltered);
+        }
+      }
+    } finally {
+      setIsLoadingMore(false);
+    }
+  };
+
+  const hasActiveFilters =
+    filterSeverity !== "ALL" ||
+    actionFilter !== "ALL" ||
+    searchInput.trim().length > 0 ||
+    fromDateTime.length > 0 ||
+    toDateTime.length > 0;
+
+  const handleResetFilters = () => {
+    setFilterSeverity("ALL");
+    setActionFilter("ALL");
+    setSearchInput("");
+    setDebouncedSearch("");
+    setFromDateTime("");
+    setToDateTime("");
+  };
+
+  const applyTimePreset = (preset: "1H" | "TODAY" | "7D" | "CLEAR") => {
+    if (preset === "CLEAR") {
+      setFromDateTime("");
+      setToDateTime("");
+      return;
     }
 
-    loadNotifications();
-  }, []);
+    const now = new Date();
+    let start: Date;
+    if (preset === "1H") {
+      start = new Date(now.getTime() - 60 * 60 * 1000);
+    } else if (preset === "TODAY") {
+      start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+    } else {
+      start = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    }
 
-  if (isLoading || !session) {
-    return <DashboardSkeleton noticeText="Memuat kotak masuk pemberitahuan akses medis..." />;
-  }
+    setFromDateTime(toLocalDateTimeInputValue(start));
+    setToDateTime(toLocalDateTimeInputValue(now));
+  };
 
-  const filteredNotifs = notifications.filter((n) => {
-    if (filterSeverity === "ALL") return true;
-    return n.severity === filterSeverity;
-  });
+  const handleSelectItem = (item: PatientNotification) => {
+    setSelectedNotif(item);
+    if (typeof window !== "undefined" && window.innerWidth < 1024 && detailPaneRef.current) {
+      detailPaneRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const remainingCount = Math.max(0, totalFiltered - notifications.length);
 
   return (
     <div className="space-y-6">
       {/* Header Halaman */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <Breadcrumb
             items={[
@@ -135,83 +293,236 @@ export default function PasienAuditLogPage() {
               { label: "Notifikasi Akses Medis" },
             ]}
           />
-          <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight mt-1">
+          <h1 className="text-2xl font-black text-slate-900 tracking-tight mt-1">
             Notifikasi Akses Rekam Medis
           </h1>
-          <p className="text-xs text-slate-500 font-medium mt-0.5">
-            Setiap kali dokter, perawat, atau rumah sakit melihat riwayat kesehatan Anda, sistem secara otomatis mengirimkan pemberitahuan transparansi ke sini.
+          <p className="text-xs text-slate-600 font-medium mt-0.5 max-w-2xl">
+            Setiap kali dokter, perawat, atau faskes mengakses riwayat kesehatan Anda, pemberitahuan transparansi dicatat otomatis sesuai{" "}
+            <strong>UU PDP No. 27/2022</strong> (muatan ringan <strong>{BATCH_SIZE} pesan per batch</strong>).
           </p>
         </div>
 
-        {/* Filter Tab */}
-        <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => setFilterSeverity("ALL")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              filterSeverity === "ALL"
-                ? "bg-white text-slate-900 shadow-xs"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            Semua ({notifications.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterSeverity("INFO")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              filterSeverity === "INFO"
-                ? "bg-white text-emerald-800 shadow-xs"
-                : "text-slate-600 hover:text-emerald-800"
-            }`}
-          >
-            Aktivitas Sah
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterSeverity("WARN")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-              filterSeverity === "WARN"
-                ? "bg-white text-amber-800 shadow-xs"
-                : "text-slate-600 hover:text-amber-800"
-            }`}
-          >
-            Peringatan
-          </button>
+        <button
+          type="button"
+          onClick={() => void loadInitialBatch()}
+          disabled={isLoading || !session}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-800 rounded-xl border border-slate-200 text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-50 self-start"
+        >
+          <IconRefreshCw size={14} className={isLoading ? "animate-spin" : ""} />
+          <span>{isLoading ? "Memuat..." : "Muat Ulang"}</span>
+        </button>
+      </div>
+
+      {/* Ringkasan 3 KPI */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Pesan</p>
+            <p className="text-2xl font-black text-slate-900 mt-1">{summary.totalAll}</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center">
+            <IconMessageSquare size={17} />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-emerald-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Aktivitas Sah</p>
+            <p className="text-2xl font-black text-emerald-700 mt-1">{summary.info}</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+            <IconCheck size={17} />
+          </div>
+        </div>
+
+        <div className="bg-white p-4 rounded-2xl border border-amber-200 shadow-xs flex items-center justify-between">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Peringatan</p>
+            <p className="text-2xl font-black text-amber-700 mt-1">{summary.warn}</p>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center">
+            <IconAlertTriangle size={17} />
+          </div>
         </div>
       </div>
 
-      {/* Grid Tampilan Notifikasi Mirip Kotak Masuk Email (Inbox + Detail Pane) */}
+      {/* Kontrol Pencarian & Filter */}
+      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+        {/* Baris 1: Search + Jenis Aktivitas + Filter Severity */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <div className="lg:col-span-5 relative">
+            <IconSearch
+              size={15}
+              className="text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Cari nama dokter, berkas, atau uraian kejadian..."
+              aria-label="Cari notifikasi akses medis"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 placeholder-slate-400 focus:ring-2 focus:ring-slate-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="lg:col-span-3">
+            <label htmlFor="pasien-audit-action" className="sr-only">
+              Filter Jenis Aktivitas
+            </label>
+            <select
+              id="pasien-audit-action"
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-slate-400 focus:outline-none"
+            >
+              {ACTION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-4 flex items-center gap-1.5 flex-wrap lg:justify-end">
+            {(
+              [
+                { id: "ALL", label: "Semua" },
+                { id: "INFO", label: "Aktivitas Sah" },
+                { id: "WARN", label: "Peringatan" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterSeverity(tab.id)}
+                className={`px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  filterSeverity === tab.id
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Baris 2: Filter Rentang Tanggal & Waktu */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 pt-3 border-t border-slate-100 items-end">
+          <div className="lg:col-span-4">
+            <label
+              htmlFor="pasien-audit-from"
+              className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase mb-1"
+            >
+              <IconCalendar size={12} />
+              <span>Dari Tanggal &amp; Waktu</span>
+            </label>
+            <input
+              id="pasien-audit-from"
+              type="datetime-local"
+              value={fromDateTime}
+              onChange={(e) => setFromDateTime(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-slate-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="lg:col-span-4">
+            <label
+              htmlFor="pasien-audit-to"
+              className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 uppercase mb-1"
+            >
+              <IconCalendar size={12} />
+              <span>Sampai Tanggal &amp; Waktu</span>
+            </label>
+            <input
+              id="pasien-audit-to"
+              type="datetime-local"
+              value={toDateTime}
+              min={fromDateTime || undefined}
+              onChange={(e) => setToDateTime(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 bg-white focus:ring-2 focus:ring-slate-400 focus:outline-none"
+            />
+          </div>
+
+          <div className="lg:col-span-4 flex flex-wrap items-center gap-1.5 lg:justify-end">
+            <button
+              type="button"
+              onClick={() => applyTimePreset("1H")}
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+            >
+              1 Jam
+            </button>
+            <button
+              type="button"
+              onClick={() => applyTimePreset("TODAY")}
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+            >
+              Hari Ini
+            </button>
+            <button
+              type="button"
+              onClick={() => applyTimePreset("7D")}
+              className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+            >
+              7 Hari
+            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-2.5 py-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold border border-red-200 transition cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Grid Kotak Masuk Scroll Ringan (Kiri) + Detail Pesan (Kanan) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Kolom Kiri: Daftar Pesan Masuk (List Feed) */}
-        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden divide-y divide-slate-100">
-          <div className="p-4 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-xs font-black uppercase text-slate-500 tracking-wider">
-              Kotak Masuk Aktivitas
-            </span>
-            <span className="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-              {filteredNotifs.length} Pesan
+        {/* Kolom Kiri: Daftar Pesan Masuk dengan Scroll & Batas 5/batch */}
+        <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div className="p-4 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-black uppercase text-slate-700 tracking-wider block">
+                Kotak Masuk Aktivitas
+              </span>
+              <span className="text-[11px] text-slate-500 font-medium">
+                Menampilkan {notifications.length} dari {totalFiltered} pesan
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-slate-700 bg-white px-2.5 py-1 rounded-full border border-slate-200 shrink-0">
+              {BATCH_SIZE} / muatan
             </span>
           </div>
 
-          <div className="max-h-[600px] overflow-y-auto divide-y divide-slate-100">
-            {filteredNotifs.length === 0 ? (
-              <div className="p-8 text-center text-slate-400 text-xs font-medium">
-                Tidak ada pemberitahuan pada kategori ini.
+          <div className="max-h-[440px] sm:max-h-[540px] overflow-y-auto divide-y divide-slate-100">
+            {isLoading ? (
+              <div className="p-10 text-center text-slate-500 text-xs font-medium">
+                Memuat 5 pesan terbaru dari PostgreSQL...
+              </div>
+            ) : notifications.length === 0 ? (
+              <div className="p-10 text-center space-y-1">
+                <p className="text-sm font-bold text-slate-700">Tidak ada notifikasi</p>
+                <p className="text-xs text-slate-500">
+                  Coba ubah filter jenis aktivitas, rentang waktu, atau kata kunci pencarian.
+                </p>
               </div>
             ) : (
-              filteredNotifs.map((item) => {
+              notifications.map((item) => {
                 const isSelected = selectedNotif?.id === item.id;
                 const isWarning = item.severity === "WARN";
 
                 return (
-                  <div
+                  <button
                     key={item.id}
-                    onClick={() => setSelectedNotif(item)}
-                    className={`p-4 transition cursor-pointer text-left space-y-1.5 ${
+                    type="button"
+                    onClick={() => handleSelectItem(item)}
+                    className={`w-full p-4 transition cursor-pointer text-left space-y-1.5 border-l-4 ${
                       isSelected
-                        ? "bg-blue-50/70 border-l-4 border-blue-600"
-                        : "hover:bg-slate-50"
+                        ? "bg-red-50/60 border-red-600"
+                        : "border-transparent hover:bg-slate-50"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -225,42 +536,58 @@ export default function PasienAuditLogPage() {
                           {item.senderName}
                         </span>
                       </div>
-                      <span className="text-xs text-slate-400 font-mono shrink-0">
-                        {item.timestamp.split(",")[0]}
+                      <span className="text-[11px] text-slate-500 font-mono shrink-0">
+                        {item.timestamp}
                       </span>
                     </div>
 
                     <h4
-                      className={`text-xs font-bold line-clamp-1 ${
-                        isSelected ? "text-blue-900" : "text-slate-800"
+                      className={`text-xs font-black line-clamp-1 ${
+                        isSelected ? "text-red-900" : "text-slate-800"
                       }`}
                     >
                       {item.actionTitle}
                     </h4>
 
-                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
                       {item.message}
                     </p>
 
                     <div className="flex items-center gap-1.5 pt-0.5">
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
                         {item.senderRole}
                       </span>
-                      {item.senderFaskes && (
-                        <span className="text-xs text-slate-400 truncate">
-                          • {item.senderFaskes}
-                        </span>
-                      )}
+                      <span className="text-[11px] font-mono text-slate-500 truncate">
+                        • {item.targetDoc}
+                      </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })
             )}
           </div>
+
+          {remainingCount > 0 && (
+            <div className="p-3 bg-slate-50/80 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isLoadingMore}
+                onClick={() => void handleLoadMore()}
+                className="w-full py-2 px-4 rounded-xl bg-white hover:bg-slate-100 disabled:opacity-50 text-slate-800 text-xs font-bold border border-slate-200 transition cursor-pointer"
+              >
+                {isLoadingMore
+                  ? "Memuat 5 pesan berikutnya..."
+                  : `Muat ${Math.min(BATCH_SIZE, remainingCount)} Pesan Berikutnya (${remainingCount} tersisa)`}
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Kolom Kanan: Detail Isi Surat / Pesan (Message Viewer) */}
-        <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+        {/* Kolom Kanan: Detail Isi Pesan */}
+        <div
+          ref={detailPaneRef}
+          className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6"
+        >
           {selectedNotif ? (
             <div className="space-y-6">
               {/* Header Surat */}
@@ -277,7 +604,7 @@ export default function PasienAuditLogPage() {
                       ? "Peringatan Keamanan Sistem"
                       : "Aktivitas Terverifikasi Sah"}
                   </span>
-                  <span className="text-xs text-slate-400 font-mono font-medium">
+                  <span className="text-xs text-slate-500 font-mono font-medium">
                     {selectedNotif.timestamp}
                   </span>
                 </div>
@@ -286,29 +613,28 @@ export default function PasienAuditLogPage() {
                   {selectedNotif.actionTitle}
                 </h2>
 
-                {/* Metadata Pengirim mirip Header Email */}
+                {/* Metadata Pengirim */}
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                   <div>
-                    <span className="text-slate-400 uppercase font-bold block text-xs">
-                      Pelaku Akses (Aktor):
+                    <span className="text-slate-500 uppercase font-bold block text-[11px]">
+                      Pelaku Akses (Aktor)
                     </span>
                     <p className="font-bold text-slate-900 text-sm mt-0.5">
                       {selectedNotif.senderName}
                     </p>
-                    <p className="text-slate-500 font-medium">
-                      Peran: <strong className="text-slate-700">{selectedNotif.senderRole}</strong>
-                      {selectedNotif.senderFaskes && ` di ${selectedNotif.senderFaskes}`}
+                    <p className="text-slate-600 font-medium">
+                      Peran: <strong className="text-slate-800">{selectedNotif.senderRole}</strong>
                     </p>
                   </div>
 
                   <div className="sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200">
-                    <span className="text-slate-400 uppercase font-bold block text-xs">
-                      Target Berkas:
+                    <span className="text-slate-500 uppercase font-bold block text-[11px]">
+                      Target Berkas
                     </span>
-                    <span className="font-mono text-slate-800 font-bold block text-xs mt-0.5">
+                    <span className="font-mono text-slate-800 font-bold block text-xs mt-0.5 break-all">
                       {selectedNotif.targetDoc}
                     </span>
-                    <span className="text-emerald-700 font-bold inline-flex items-center gap-1 mt-0.5">
+                    <span className="text-emerald-700 font-bold inline-flex items-center gap-1 mt-1">
                       <IconCheck className="w-3.5 h-3.5" />
                       Tercatat di Jejak Audit Kemenkes
                     </span>
@@ -317,14 +643,14 @@ export default function PasienAuditLogPage() {
               </div>
 
               {/* Isi Pesan Lengkap */}
-              <div className="space-y-4">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  Uraian Kejadian yang Terjadi:
+              <div className="space-y-3">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+                  Uraian Kejadian
                 </h3>
-                <div className="p-5 rounded-2xl bg-blue-50/50 border border-blue-100 text-slate-800 text-sm leading-relaxed space-y-3">
+                <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-800 text-sm leading-relaxed space-y-3">
                   <p>{selectedNotif.message}</p>
-                  <p className="text-xs text-slate-500 pt-2 border-t border-blue-200/50">
-                    Berdasarkan <strong>Undang-Undang Pelindungan Data Pribadi (UU PDP No. 27/2022)</strong>, Anda memiliki hak penuh untuk mengetahui siapa pun yang memproses data rekam medis Anda, serta berhak mencabut persetujuan akses tersebut kapan saja.
+                  <p className="text-xs text-slate-600 pt-2 border-t border-slate-200">
+                    Berdasarkan <strong>UU Pelindungan Data Pribadi (UU PDP No. 27/2022)</strong>, Anda berhak mengetahui setiap pihak yang memproses rekam medis Anda serta mencabut izin akses kapan saja.
                   </p>
                 </div>
               </div>
@@ -332,15 +658,15 @@ export default function PasienAuditLogPage() {
               {/* Rekomendasi Aksi Pasien */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-center shrink-0">
                     <IconShield className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900">
-                      Ingin membatasi atau menghentikan akses faskes ini?
+                      Ingin membatasi atau mencabut akses ini?
                     </h4>
-                    <p className="text-xs text-slate-500">
-                      Anda dapat mencabut hak akses faskes bersangkutan secara instan.
+                    <p className="text-xs text-slate-600">
+                      Hentikan hak akses dokter atau faskes secara instan lewat 1-Click Revoke.
                     </p>
                   </div>
                 </div>
@@ -354,9 +680,11 @@ export default function PasienAuditLogPage() {
               </div>
             </div>
           ) : (
-            <div className="p-12 text-center text-slate-400 space-y-2">
+            <div className="p-12 text-center text-slate-500 space-y-2">
               <IconEye className="w-8 h-8 mx-auto opacity-50" />
-              <p className="text-sm font-semibold">Pilih salah satu pesan di sebelah kiri untuk melihat rincian aktivitas.</p>
+              <p className="text-sm font-semibold">
+                Pilih salah satu pesan di kotak masuk untuk melihat rincian aktivitas.
+              </p>
             </div>
           )}
         </div>

@@ -80,7 +80,7 @@ Pemindaian citra container dilakukan menggunakan alat pemindai kerentanan standa
 
 ## 4. Keterkaitan dengan Register Risiko & Demonstrasi (K4: 15 Poin)
 
-Seluruh kontrol pengerasan keamanan di atas merujuk secara konsisten ke **ID Risiko Tugas 1 (Milestone 1)** di berkas `docs/security/risk-register.md`:
+Seluruh kontrol pengerasan keamanan di atas merujuk secara konsisten ke **ID Risiko Tugas 1 (Milestone 1)** di berkas `docs/KKS/Security/risk-register.md`:
 
 | ID Kontrol Keamanan | Deskripsi Kontrol | Rujukan ID Risiko Tugas 1 | Dampak Mitigasi |
 | :--- | :--- | :--- | :--- |

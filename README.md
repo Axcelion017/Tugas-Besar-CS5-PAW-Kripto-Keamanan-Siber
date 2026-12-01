@@ -191,8 +191,8 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
     │   ├── Kriptografi/          # Laporan Tugas 2 Kripto (AEAD, Parameter, Fail-Closed, Demo)
     │   └── KKS/                  # Laporan Tugas 2 KKS (Matriks RBAC, Lynis, Image Scan, SBOM)
     ├── database.md               # Spesifikasi Basis Data (17 Entitas, Relasi, CDM, LDM, PDM, DDL & Kamus Data)
-    ├── PAW/                      # kebutuhan.md, arsitektur.md & database.md
-    ├── security/                 # asset-inventory.md, dfd.md, threat-model.md, risk-register.md
+    ├── PAW/                      # kebutuhan.md, arsitektur.md, database.md & rest_api_v1.md
+    ├── KKS/                      # Indeks KKS (README.md) & Security/ (asset-inventory, dfd, threat-model, risk-register, keamanan, THREAT_MODEL)
     └── cryptography/             # CRYPTO_SPEC.md
 ```
 

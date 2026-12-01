@@ -6,6 +6,7 @@ import "./globals.css";
 const montserrat = Montserrat({
   subsets: ["latin"],
   display: "swap",
+  variable: "--font-montserrat",
 });
 
 export const metadata: Metadata = {
@@ -24,8 +25,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
-      <body className={`${montserrat.className} antialiased bg-[#F8FAFC] text-neutral-800`}>
+    <html lang="id" className={montserrat.variable}>
+      <body className={`${montserrat.className} font-sans antialiased bg-[#F8FAFC] text-neutral-800`}>
         <PwaRegistrar />
         {children}
       </body>
