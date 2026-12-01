@@ -202,8 +202,3 @@ flowchart TD
    - Kontainer aplikasi berjalan non-root (`USER node`, `cap_drop: ALL`) dan hanya berkomunikasi dengan PostgreSQL via jaringan internal `resilio_internal_net:5432` (`TB-4`). Faskes berstatus `QUARANTINED` langsung diblokir oleh `PRC-06` dengan `HTTP 423 Locked`.
 
 ---
-
-## 4. Lampiran Visual Pendukung
-
-- Diagram DFD historis statis: [DFDImage.png](./DFDImage.png)
-- Matriks alur data visual historis: [dataflowmatrix.png](./dataflowmatrix.png)

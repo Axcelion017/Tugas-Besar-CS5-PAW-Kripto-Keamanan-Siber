@@ -67,9 +67,7 @@ Risiko di bawah ini memiliki skor inheren di bawah 5 prioritas utama (`6–12`),
 
 ---
 
-## 4. Panduan Penjelasan Saat Demonstrasi Dosen (Kriteria 4 Rubrik — 20 Poin)
-
-Gunakan ringkasan berikut saat menjelaskan alasan pemilihan kontrol dan dampaknya pada nilai risiko di hadapan dosen:
+## 4. Panduan Penjelasan Saat Demonstrasi Dosen
 
 1. **Mengapa `RSK-03` (BOLA/IDOR) menjadi Prioritas #1 (`25`)?** Karena Next.js App Router mengekspos Server Actions sebagai HTTP `POST` dan REST API `/api/v1/*` menerima parameter ID objek; tanpa pemeriksaan relasi `access_grants` + PIN 6-digit di server (`PRC-02`), penyerang cukup mengganti ID pasien. Kontrol RBAC & Anti-BOLA pada **Tugas 2** memutus vektor eksploitasi sehingga **menurunkan Kemungkinan ($L: 5 \rightarrow 1$)**.
 2. **Mengapa enkripsi AES-256-GCM + HKDF (`RSK-01`) menurunkan *Impact*, bukan terutama *Likelihood*?** Enkripsi sisi klien tidak mencegah penyerang mencuri salinan basis data jika kredensial infrastruktur bocor, tetapi menjamin data yang bocor hanya berupa *opaque ciphertext* tanpa kunci dekripsi (*Zero-Knowledge*), sehingga **Dampak kebocoran privasi UU PDP turun tajam ($I: 5 \rightarrow 2$)**; sementara isolasi port PostgreSQL (`expose: 5432`) di **Tugas 2** melengkapi dengan menurunkan Kemungkinan.
