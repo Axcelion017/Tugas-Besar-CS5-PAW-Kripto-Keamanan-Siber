@@ -2,7 +2,7 @@
 
 > **Metadata Dokumen**
 > - **Produk**: **JagaMedis** (sebelumnya Resilio-Health) — Cryptographic Offline-First Hospital Information System (HIS) & Rekam Medis Elektronik (RME)
-> - **Versi Produk Berjalan**: **`v0.3.5`** (Next.js 16.3.6 App Router, React 19, PostgreSQL 17.6 + Prisma 7.10.1 dengan 17 model & 14 enum, W3C Web Crypto API, IndexedDB PWA, 4 Peran RBAC, dan 21 Route Handlers: 17 `/api/v1/*` RFC 9457 + 4 `/api/*`)
+> - **Versi Produk Berjalan**: **`v0.3.5`** (Next.js `^16.4.5` App Router, React 19.2.8, PostgreSQL 17.6 + Prisma 7.10.1 dengan 17 model & 14 enum, W3C Web Crypto API, IndexedDB PWA, 4 Peran RBAC, dan 21 Route Handlers: 17 `/api/v1/*` RFC 9457 + 4 `/api/*`)
 > - **Mata Kuliah & Penugasan**: Keamanan dan Komputasi Siber (KKS) — Tugas 1 (Sub-CPMK 1, Penanda `sec-0.1`)
 > - **Standar Acuan & Regulasi**:
 >   - **ISO/IEC 27001:2022** — *Annex A.5.9 (Inventory of information and other associated assets)* & *Annex A.5.12 (Classification of information)*

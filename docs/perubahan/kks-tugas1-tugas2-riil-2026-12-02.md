@@ -51,6 +51,6 @@
 ## 3. Bukti Verifikasi Terakhir
 
 - `./scripts/verify-hardening.sh`: **5/5 pilar lulus** (20/20 Vitest RBAC, VM `jagamedis-vm` `permitrootlogin no` & `passwordauthentication no`, Lynis `58 -> 75`, non-root & tanpa publikasi port `app`/`db`, Trivy `0 CRITICAL`, SBOM `237` komponen).
-- `npx vitest run tests/access-control.test.ts tests/phase4-ui-a11y-devops.test.ts`: **24/24 lulus (100%)**.
+- `npx vitest run` (suite penuh): **11/11 berkas, 90/90 skenario lulus (100%, `1.17s`)** — mencakup 20/20 RBAC/BOLA, 19/19 REST API v1 RFC 9457 (termasuk perbaikan mock `mockPrisma.faskes.count`), 15/15 Zod v4, 8/8 Kriptografi, 2/2 Transaksi `RESTRICT`, serta seluruh *Quality Gates* Fase 1–4, `v0.3.4`, & e-KYD `v0.3.5`.
 - `POSTGRES_PASSWORD=demo_verify_only docker compose config --quiet`: **Valid (exit 0)**.
 - `npm run lint`: **0 error, 0 warning**.
