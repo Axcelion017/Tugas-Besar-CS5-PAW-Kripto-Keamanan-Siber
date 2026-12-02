@@ -16,6 +16,7 @@ const mockPrisma = vi.hoisted(() => ({
   faskes: {
     findMany: vi.fn(),
     findUnique: vi.fn(),
+    count: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -256,6 +257,7 @@ describe("REST API v1 — RFC 9457 Problem Details & Core Opsi A Contracts", () 
           doctors: [],
         },
       ]);
+      mockPrisma.faskes.count.mockResolvedValue(1);
 
       const req = makeRequest("/api/v1/faskes?kota=Bandung&status=ACTIVE");
       const res = await getFaskesList(req);

@@ -20,4 +20,4 @@ Direktori ini menghimpun seluruh artefak desain keamanan, pemodelan ancaman, reg
 - **Pengembangan Aplikasi Web (PAW)**: `docs/PAW/` (`kebutuhan.md`, `arsitektur.md`, `database.md`, `rest_api_v1.md`) & `docs/Tugas2/PAW/`
 - **Keamanan dan Komputasi Siber (KKS)**: `docs/KKS/Security/` (Tugas 1 & kebijakan keamanan), `docs/KKS/Tugas2/` (Laporan & Panduan Demo Tugas 2), & `security/` (artefak mentah verifikasi skrip hardening)
 - **Kriptografi**: `docs/cryptography/` (`CRYPTO_SPEC.md`) & `docs/Tugas2/Kriptografi/`
-- **Lintas Mata Kuliah**: `docs/standar/` (Matriks 30 Standar Acuan), `docs/sop/` (Simulasi & 7 SOP), `docs/audit/` (Laporan Audit), & `docs/keterlacakan.md`
+- **Lintas Mata Kuliah**: `docs/standar/` (Matriks 36 Standar Acuan), `docs/sop/` (Simulasi & 7 SOP), `docs/audit/` (Laporan Audit), & `docs/keterlacakan.md`
