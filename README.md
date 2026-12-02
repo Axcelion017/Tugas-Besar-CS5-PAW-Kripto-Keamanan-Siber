@@ -100,7 +100,7 @@ Sistem Resilio-Health dibangun dengan arsitektur teknologi modern yang terbagi k
 
 | Lapisan / Kategori | Teknologi | Versi | Peran & Alasan Pemilihan |
 | :--- | :--- | :--- | :--- |
-| **Frontend Framework** | **Next.js (App Router)** | `16.3.6` | Framework React dengan Server Components, Route Groups (`(auth)`, `(dashboard)`), dan optimasi kompilasi Turbopack. |
+| **Frontend Framework** | **Next.js (App Router)** | `^16.4.5` | Framework React dengan Server Components, Route Groups (`(auth)`, `(dashboard)`), `proxy.ts`, dan optimasi kompilasi Turbopack (di-patch bebas CVE Trivy). |
 | **UI Library & Runtime** | **React** | `19.0.0` | Library antarmuka reaktif berbasis komponen modular, React Compiler, dan Hooks modern (`use`, `useState`, `useEffect`). |
 | **Styling & Design System** | **Tailwind CSS** | `^4.0.0` | Utility-first CSS framework untuk tata letak responsif, palet enterprise, dan bebas dari karakter emoji kasual (ikon SVG monokrom). |
 | **Typography** | **Google Fonts Montserrat** | `next/font` | Tipografi geometris bersih berstandar aksesibilitas WCAG 2.1 AA yang dioptimalkan secara lokal tanpa eksternal network request. |
@@ -183,7 +183,7 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
 │   └── v034-auth-hardening-ux.test.ts   # 4 tes Quality Gates v0.3.4 (Rate Limit 429, Anti-Enumeration, Modularity)
 └── docs/                         # Dokumentasi Terstruktur Laporan Tugas Besar
     ├── audit/                    # Laporan Audit Baseline (v0.2) & Audit Ulang Menyeluruh + Traceability (v0.3.4)
-    ├── standar/                  # Matriks 30 Standar Acuan Internasional & Regulasi Nasional + Justifikasi
+    ├── standar/                  # Matriks 36 Standar Acuan Internasional & Regulasi Nasional + Justifikasi
     ├── sop/                      # Panduan Simulasi Penggunaan, Diagram Alur & 7 SOP Operasional/Insiden
     ├── perubahan/                # Log Perubahan Terstruktur per Fase Refactoring (Fase 1 s.d. Fase 4 + v0.3.4)
     ├── Tugas2/                   # Dokumen Resmi Bukti Penugasan 3 Mata Kuliah
@@ -192,7 +192,7 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
     │   └── KKS/                  # Laporan Tugas 2 KKS (Matriks RBAC, Lynis, Image Scan, SBOM)
     ├── database.md               # Spesifikasi Basis Data (17 Entitas, Relasi, CDM, LDM, PDM, DDL & Kamus Data)
     ├── PAW/                      # kebutuhan.md, arsitektur.md, database.md & rest_api_v1.md
-    ├── KKS/                      # Indeks KKS (README.md) & Security/ (asset-inventory, dfd, threat-model, risk-register, keamanan, THREAT_MODEL)
+    ├── KKS/                      # Indeks KKS (README.md), PANDUAN_VM_DOCKER_DAN_DEPLOYMENT.md, Security/ (Tugas 1), & Tugas2/ (Laporan & Demo)
     └── cryptography/             # CRYPTO_SPEC.md
 ```
 
@@ -200,7 +200,9 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
 
 ## 8. Verifikasi, Pengujian & Petunjuk Menjalankan Aplikasi
 
-### 8.1 Petunjuk Menjalankan Aplikasi Secara Lokal
+### 8.1 Petunjuk Menjalankan Aplikasi Secara Lokal (macOS & Windows)
+*(Panduan pengujian & demonstrasi lengkap lintas OS — termasuk setup VM, Docker, Trivy, dan troubleshooting macOS/Windows — tersedia di [`docs/KKS/Tugas2/PANDUAN_UJI_DAN_DEMO.md`](docs/KKS/Tugas2/PANDUAN_UJI_DAN_DEMO.md)).*
+
 1. **Kloning Repositori**:
    ```bash
    git clone <URL_REPOSITORY>
@@ -213,8 +215,13 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
 3. **Konfigurasi Environment Database**:
    Salin berkas contoh `.env.example` menjadi `.env` dan sesuaikan URL database PostgreSQL:
    ```bash
+   # macOS / Linux / Git Bash / WSL2:
    cp .env.example .env
-   # Format: DATABASE_URL="postgresql://<USER>:***@localhost:5432/resilio_health?schema=public"
+
+   # Windows PowerShell:
+   Copy-Item .env.example .env
+
+   # Format isi .env: DATABASE_URL="postgresql://<USER>:***@localhost:5432/resilio_health?schema=public"
    ```
 4. **Eksekusi Migrasi & Seeder Idempoten Prisma**:
    ```bash
@@ -231,33 +238,31 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
 - **Dokumentasi Bukti Lengkap 3 Mata Kuliah**:
   - **PAW**: `docs/Tugas2/PAW/LaporanTugas2.md` & `docs/pengujian-milestone2.md` (10 skenario pengujian 100% lulus).
   - **Kriptografi**: `docs/Tugas2/Kriptografi/LaporanTugas2_Kripto.md` (AEAD, IV 96-bit, AAD context binding, HKDF RFC 5869, 7 uji lulus).
-  - **KKS**: `docs/Tugas2/KKS/LaporanTugas2_KKS.md` (Lynis 74, Trivy 0 critical, SBOM CycloneDX, 8 uji RBAC lulus).
+  - **KKS**: `docs/KKS/Security/` (Tugas 1 `sec-0.1`), `docs/KKS/Tugas2/LaporanTugas2_KKS.md` & `docs/KKS/Tugas2/PANDUAN_UJI_DAN_DEMO.md` (Tugas 2 `sec-0.2`: 20 uji RBAC/BOLA seimbang, Bcrypt riil PostgreSQL, VM Ubuntu 22.04 LTS Lima Lynis `58 -> 75`, Trivy `642 [13 CRITICAL] -> 0`, SBOM CycloneDX 1.7 `237` komponen).
 - **Kompilasi Antarmuka**: Seluruh **36 rute Next.js + `ƒ Proxy (Middleware)`** terkompilasi bersih tanpa galat TypeScript (`npx tsc --noEmit && npm run build`).
 - **Pengujian Otomatis**: Sebanyak **56 skenario uji otomatis** pada 9 berkas Vitest (8 kriptografi AEAD/HMAC/HKDF/Biner + 8 RBAC + 15 validasi Zod v4 + 2 transaksi/rollback + 7 Fase 1 + 4 Fase 2 + 4 Fase 3 + 4 Fase 4 + 4 `v0.3.4`) lulus 100% (`npx vitest run`).
 - **Analisis Kualitas Kode**: Lolos analisis statis ESLint 9 dengan 0 error dan 0 warning (`npm run lint`).
 - **Keamanan Sesi, Rate Limit & Anti-Enumeration**: Cookie sesi `resilio_session_token` (`HttpOnly`, `Secure` di produksi, `SameSite=Lax`, `Max-Age=14400`) tersimpan persisten di tabel `sessions` PostgreSQL, dilengkapi *sliding-window rate limiting* (`HTTP 429`) dan pesan error login seragam (CWE-204).
 - **Integrasi Basis Data PostgreSQL & Prisma 7**: Migrasi fisik **17 model relasional & 14 enum** (`onDelete: Restrict`) dan seeder idempoten (`npx prisma db seed`) terverifikasi sukses mengisi basis data PostgreSQL lokal `resilio_health`.
 
-### 8.3 Penggunaan Container, Virtual Node (VM), dan Verifikasi KKS (`v0.3.4`)
-Sistem menyediakan 3 komponen kontainer dan virtual node dengan fungsi keamanan spesifik:
-1. **Container `app` (Aplikasi Web Next.js 16)**:
-   - Dijalankan dari `Dockerfile` multi-stage build berbasis **`node:24-alpine`** lengkap dengan `HEALTHCHECK` ke `GET /api/health`.
-   - Menggunakan pengguna non-root `USER node` (UID 1000) dan pembatasan capability kernel (`cap_drop: ALL`, `no-new-privileges:true` di `docker-compose.yml` dengan kredensial dari `.env`).
-   - Bebas kerentanan critical (Trivy Scan: 0 Critical / 0 High).
-2. **Container `db` (Basis Data PostgreSQL 17)**:
-   - Port 5432 **TIDAK dipublikasikan ke host publik** (`expose: 5432` hanya di dalam bridge `resilio_internal_net`).
-   - Mencegah serangan sniffing dan akses database dari luar jaringan internal.
-3. **Node Virtual `resilio-node` (Hardened OS Environment)**:
-   - Node Ubuntu 22.04 LTS yang diperkeras untuk membuktikan kepatuhan host/VM.
-   - Mengonfigurasi SSH Server agar menolak password dan login root (`sshd -T`).
-   - Menjalankan audit keamanan Lynis dengan Hardening Index $\ge 70$.
+### 8.3 Penggunaan Container, Virtual Machine (VM), dan Verifikasi KKS (`v0.3.5`)
+Sistem memisahkan peran **VM Linux (Host OS Server)** dan **Docker Container (Isolasi Layanan Aplikasi)** sesuai standar CIS Benchmark:
+1. **Container `gateway` (Reverse Proxy Non-Root — `nginxinc/nginx-unprivileged:alpine`)**:
+   - Berjalan sebagai user non-root `UID 101`, `cap_drop: ALL`, `no-new-privileges:true`, menjadi satu-satunya pintu masuk loopback lokal `127.0.0.1:8080` menuju `http://app:3000`.
+2. **Container `app` (Aplikasi Web Next.js `^16.4.5` — `jagamedis:sec-0.2`)**:
+   - Dibangun dari `Dockerfile` multi-stage **`node:24-alpine`** (`apk upgrade --no-cache`, `npm prune --omit=dev`, penghapusan CLI `npm`/`yarn`) dengan `USER node` (`UID 1000`), `cap_drop: ALL`, `HEALTHCHECK` ke `GET /api/health`, serta **port `3000` TIDAK dipublikasikan (`expose` saja)**.
+   - Terverifikasi **Trivy v0.76.2 asli: 0 kerentanan total (`0 CRITICAL`)** dan **SBOM CycloneDX 1.7 asli (`237` komponen)**.
+3. **Container `db` (Basis Data PostgreSQL 17)**:
+   - Berjalan non-root `UID 70` (`postgres`), `cap_drop: ALL`, serta **port `5432` TIDAK dipublikasikan ke host (`expose: 5432` di bridge internal `resilio_internal_net`)**.
+4. **Virtual Machine `jagamedis-vm` (Ubuntu 22.04 LTS — Lima / Multipass / VMware)**:
+   - VM Linux nyata ber-kernel mandiri (`Linux 5.15.0-198-generic`, `PID 1: systemd`) yang diperkeras oleh `scripts/harden-os.sh` tanpa `skip-test`: SSH key-only (`permitrootlogin no`, `passwordauthentication no`), firewall UFW aktif, dan skor **Lynis 3.0.7 asli naik `58 -> 75`** ($\ge 70$).
 
-**Perintah Menjalankan & Memverifikasi Hardening**:
+**Perintah Menjalankan & Memverifikasi Hardening (macOS & Windows)**:
 ```bash
-# 1. Menjalankan node virtual hardened
-./scripts/setup-docker-node.sh
+# 1. Membuat & memperkeras VM Ubuntu 22.04 LTS (macOS via Lima; panduan Windows tersedia di PANDUAN_UJI_DAN_DEMO.md)
+./scripts/setup-vm.sh
 
-# 2. Menjalankan verifikasi mandiri kepatuhan KKS
+# 2. Menjalankan verifikasi mandiri 5 pilar Tugas 2 KKS (otomatis deteksi Lima / Multipass / Linux-WSL2)
 ./scripts/verify-hardening.sh
 
 # 3. Demonstrasi SSH Key-Only & Root Login Disabled

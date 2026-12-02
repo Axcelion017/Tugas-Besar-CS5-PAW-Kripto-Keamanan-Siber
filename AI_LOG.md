@@ -4,27 +4,45 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
-## 2026-12-01 — Pemutakhiran Penuh Tugas 1 KKS (Opsi A) & Reorganisasi Dokumentasi ke `docs/KKS/Security/`
+## 2026-12-02 — Pemutakhiran Katalog 36 Standar Acuan & Pencatatan Lengkap Perubahan (`v0.3.5-kks`)
 
 - **Tool**: Google Antigravity (Gemini Models)
 - **Branch**: `Fiksasi-Tugas-1`
 - **Tujuan**:
-  1. Memperbaiki seluruh celah dokumen **Tugas 1 Keamanan dan Komputasi Siber (KKS — Sub-CPMK 1, `sec-0.1`)** terhadap rubrik 100 poin dan menyelaraskannya dengan arsitektur berjalan **JagaMedis `v0.3.5`** (4 Peran RBAC, PostgreSQL 17 + Prisma 7, IndexedDB PWA, Web Crypto AEAD+HKDF+HMAC, REST API v1 RFC 9457, dan Docker Hardening).
-  2. Memindahkan seluruh dokumen keamanan KKS (`docs/security/*`, `docs/keamanan.md`, `docs/THREAT_MODEL.md`) ke direktori terstruktur **`docs/KKS/Security/`** beserta indeks mata kuliah **`docs/KKS/README.md`** (sejajar dengan `docs/PAW/` dan `docs/cryptography/`) sambil menjaga direktori root `security/` tetap utuh untuk skrip `./scripts/verify-hardening.sh`.
+  1. Menambahkan 6 standar acuan terbaru yang telah diterapkan pada `v0.3.5` dan pembaruan KKS (**RFC 9457**, **Microsoft SDL STRIDE / NIST SP 800-154**, **ISO/IEC 27001:2022**, **NIST SP 800-30 Rev. 1 & ISO/IEC 27005:2022**, **CIS Ubuntu Linux Benchmark & Peraturan BSSN No. 4/2021**, serta **CycloneDX v1.7 / NTIA SBOM**) ke katalog pusat `docs/standar/matriks_standar_acuan_v0.3.md` (kini total **36 Standar Acuan**).
+  2. Mencatat secara menyeluruh setiap berkas baru, perubahan, dan penghapusan pada arsip `docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md`, `docs/perubahan/README.md`, `CHANGELOG.md`, `EVALUASI.md`, dan `README.md`.
+- **Ringkasan Prompt**: *"boleh masukin ini ke dokumen — Masukan acuan terbaru, catat setiap perubahan yang terjadi"*
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `docs/standar/matriks_standar_acuan_v0.3.md` (diperbarui dari 30 menjadi **36 Standar Acuan** dan disinkronkan ke `v0.3.5`).
+  - `docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md` (baru) & `docs/perubahan/README.md`.
+  - `CHANGELOG.md` (entri `[v0.3.5-kks]`), `EVALUASI.md` (Bagian 9: Matriks Verifikasi Riil Tugas 1 & 2 KKS), `README.md` (jumlah 36 standar, `Next.js ^16.4.5`, dan Bagian `8.3` VM Lima + 3 container non-root), serta `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - Inspeksi konsistensi metrik lintas dokumen terhadap hasil riil terakhir (`./scripts/verify-hardening.sh` 5/5 pilar lulus, `24/24` Vitest lulus, `npm run lint` 0 error/warning).
+
+---
+
+## 2026-12-01 — Penyelarasan Penuh Tugas 1 (`sec-0.1`) & Perbaikan Riil Tugas 2 (`sec-0.2`) KKS pada JagaMedis `v0.3.5`
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `Fiksasi-Tugas-1`
+- **Tujuan**:
+  1. Memperbarui dan menyelaraskan 4 dokumen **Tugas 1 KKS (`sec-0.1`)** di **`docs/KKS/Security/`** ke arsitektur aktual **JagaMedis `v0.3.5`** (17 model Prisma aktual termasuk `medical_images`, `triage_assessments`, `active_encounters`, 21 Route Handlers API, paginasi SIEM/Audit Inbox, serta penomoran bersih 5 Risiko Prioritas **`RSK-01` s.d. `RSK-05`** + risiko sekunder `RSK-06`..`RSK-10`).
+  2. Menghilangkan 100% berkas bukti halusinasi pada **Tugas 2 KKS (`sec-0.2`)** dan menggantinya dengan pengujian riil: 20 uji akses RBAC/BOLA seimbang (`10 Positif vs 10 Negatif`), bukti hash `Bcrypt` asli dari PostgreSQL 17, **VM Ubuntu 22.04 LTS nyata via Lima (`jagamedis-vm`)** untuk `sshd -T` (`no`/`no`) & audit **Lynis 3.0.7 asli (`58 -> 75` tanpa `skip-test`)**, pengerasan container non-root (`gateway`, `app`, `db`) tanpa publikasi port `app`/`db`, pemindaian **Trivy 0.76.2 asli (`642 [13 CRITICAL] -> 0`)**, dan **SBOM CycloneDX 1.7 asli (`237` komponen)**.
+  3. Menyusun penjelasan jernih perbedaan **VM vs Docker** serta panduan demonstrasi 5 menit di `docs/KKS/Tugas2/PANDUAN_UJI_DAN_DEMO.md`.
 - **Ringkasan Prompt**:
   1. *"ini adalah tugas 1 Keamanan dan Komputasi Siber, tolong sepertinya masih kurang saat Penanda: sec-0.1 commit: 4b3c696, jadi tolong detailkan apa yang perlu dikerjakan dari yang di paste, kemudian cari juga referensi yang mendukung dan standard acuannya"*
   2. *"OPSI A, untuk dokumen terkait yang sesuai dengan KKS ini pindahkan ke direktori KKS/Security jadi lebih memudahkan bagaimaan pembagian dokumen per mata kuliahnya"*
+  3. *"opsi 1, namun teman saya ntah kenapa mengatakan bahwa VM dan Docker berbeda, karena Docker hanya membungkus sedangkan VM untuk menjalankan server dll, jadi itu juga saya bingungkan, juga memperbaiki isi tugas 2 serta update bagian tugas 1 sebelumnya untuk menyesuaikan dengan kondisi aplikasi saat ini ya"*
 - **Bagian yang Dihasilkan / Dimodifikasi**:
-  - `docs/KKS/README.md` (baru — indeks dokumentasi mata kuliah KKS lintas Tugas 1, Tugas 2, & Tugas 3).
-  - `docs/KKS/Security/asset-inventory.md` (diperbarui — 14 aset `AST-01`..`AST-14`, skema klasifikasi 4 tingkat, penanda 8 aset terproteksi kriptografi, standar ISO/IEC 27001:2022, ISO 27799:2016, UU PDP No. 27/2022, Permenkes No. 24/2022).
-  - `docs/KKS/Security/dfd.md` (diperbarui — pemisahan akurat zona klien PWA vs zona server Next.js 16 vs PostgreSQL internal, seluruh 10 proses `PRC-01`..`PRC-10`, 5 data store `DS-01`..`DS-05`, 4 *Trust Boundaries* `TB-1`..`TB-4`, dan 18 aliran data ber-ID `DF-01`..`DF-18`).
-  - `docs/KKS/Security/threat-model.md` (diperbarui — 16 ancaman STRIDE spesifik produk `THR-01`..`THR-16` bebas ancaman generik, perbaikan seluruh rujukan ID elemen DFD, serta penilaian $L \times I$ dan alasan kondisi produk pada setiap baris mengacu NIST SP 800-30 Rev. 1 & OWASP Risk Rating).
-  - `docs/KKS/Security/risk-register.md` (diperbarui — matriks risiko $5 \times 5$, pemilihan tegas 5 Risiko Prioritas Utama [`RSK-03`, `RSK-01`, `RSK-02`, `RSK-11`, `RSK-04`], analisis mekanisme penurunan $L$/$I$ & skor residual, pemetaan eksplisit ke Tugas 2 (`sec-0.2`) & Tugas 3 (`sec-0.3`), lampiran risiko sekunder kompatibel `RSK-05`..`RSK-12`, dan panduan demonstrasi lisan).
-  - `docs/KKS/Security/{keamanan.md,THREAT_MODEL.md,DFDImage.png,dataflowmatrix.png}` (dipindahkan & disinkronkan dari `docs/` dan `docs/security/`).
-  - `README.md` & `docs/Tugas2/KKS/LaporanTugas2_KKS.md` (pembaruan rujukan path ke `docs/KKS/Security/`).
+  - **Tugas 1 KKS (`docs/KKS/Security/`)**: `asset-inventory.md`, `dfd.md`, `threat-model.md`, `risk-register.md`, `THREAT_MODEL.md`, `keamanan.md`, `DFDImage.png`, `dataflowmatrix.png`, serta indeks `docs/KKS/README.md`.
+  - **Uji Akses & Bcrypt**: `tests/access-control.test.ts` (20 tes integrasi nyata `10 Positif vs 10 Negatif` memanggil `proxy.ts`, `requireSession`, `requireApiSession`, & 9 Route Handlers) dan `security/access-tests.md`.
+  - **Container Hardening & Patching CVE**: `Dockerfile` (`node:24-alpine`, `apk upgrade`, `npm prune --omit=dev`, penghapusan CLI `npm`/`yarn`, `USER node`, `HEALTHCHECK`), `docker-compose.yml` (`gateway` non-root UID 101, `app` UID 1000 `expose: 3000` tanpa `ports:`, `db` UID 70 `expose: 5432` tanpa `ports:`, `cap_drop: ALL`, `no-new-privileges:true`), `docker/nginx-unprivileged.conf`, `docker/Dockerfile.before`, serta `package.json`/`package-lock.json` (upgrade `next@^16.4.5` & overrides `cross-spawn@^7.1.0`, `effect@^3.22.1`, `sharp@^0.35.5` untuk menutup seluruh temuan Trivy hingga 0 CVE).
+  - **VM Hardening & Skrip Otomatisasi**: `scripts/setup-vm.sh` (Lima `vz` Ubuntu 22.04 LTS `jagamedis-vm`), `scripts/setup-multipass-vm.sh` (wrapper kompatibilitas), `scripts/harden-os.sh` (murni hardening OS tanpa `skip-test`), `scripts/verify-hardening.sh` (verifikasi 5 pilar), penghapusan skrip tiruan `scripts/setup-docker-node.sh`.
+  - **Bukti Riil & Laporan Tugas 2**: `security/{access-tests.md,lynis-before.txt,lynis-after.txt,image-scan-before.txt,image-scan-after.txt,sbom.cdx.json}` (disinkronkan ke `docs/Tugas2/KKS/security/`), `docs/KKS/Tugas2/{LaporanTugas2_KKS.md,PANDUAN_UJI_DAN_DEMO.md}` (panduan lengkap terpisah untuk macOS & Windows), `docs/KKS/PANDUAN_VM_DOCKER_DAN_DEPLOYMENT.md` (termasuk simulasi VMware Fusion/Workstation & *Secure Context*), `.gitattributes` (`*.sh text eol=lf`), `docs/Tugas2/KKS/LaporanTugas2_KKS.md`, dan `README.md`.
 - **Cara Verifikasi**:
-  - Pengecekan struktur berkas `docs/KKS/Security/`, terhapusnya `docs/security/`, dan keutuhan direktori root `security/`.
-  - Pemindaian `grep` rujukan `docs/security/` (0 tautan usang pada dokumen aktif) serta verifikasi `git status -s` memastikan 6 berkas kode yang dimodifikasi sebelumnya tidak tersentuh.
+  - `npx vitest run tests/access-control.test.ts tests/phase4-ui-a11y-devops.test.ts`: **24/24 lulus (100%)**.
+  - `./scripts/verify-hardening.sh`: **5/5 pilar lulus** (20/20 RBAC, `sshd -T` `permitrootlogin no` & `passwordauthentication no`, Lynis `58 -> 75`, non-root & tanpa publikasi port `app`/`db`, Trivy `0 CRITICAL`, SBOM `237` komponen).
+  - `docker compose config --quiet` & `npm run lint`: 0 error, 0 warning.
 
 ---
 

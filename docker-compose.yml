@@ -1,12 +1,40 @@
+# Docker Compose Hardening Produksi JagaMedis (Sub-CPMK 3 KKS — RSK-02, RSK-04, RSK-05)
+# Prinsip keamanan:
+# 1. Seluruh container (gateway, app, db) berjalan sebagai pengguna NON-ROOT.
+# 2. Seluruh Linux capabilities dibuang (cap_drop: ALL) + no-new-privileges:true.
+# 3. Port container 'app' (3000) dan 'db' (5432) TIDAK dipublikasikan ke host (murni expose internal).
+# 4. Akses lokal demo dibuka terkontrol melalui reverse proxy non-root 'gateway' di 127.0.0.1:8080.
+
 services:
-  # 1. Aplikasi Web JagaMedis
+  # 1. Reverse Proxy Gateway Non-Root (UID 101 — Satu-satunya pintu masuk loopback lokal)
+  gateway:
+    image: nginxinc/nginx-unprivileged:alpine
+    restart: unless-stopped
+    user: "101:101"
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./docker/nginx-unprivileged.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - resilio_internal_net
+
+  # 2. Aplikasi Web JagaMedis (Non-Root UID 1000, Port 3000 TIDAK Dipublikasikan)
   app:
     build:
       context: .
       dockerfile: Dockerfile
+    image: jagamedis:sec-0.2
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+    user: "1000:1000"
+    expose:
+      - "3000"
     env_file:
       - .env
     environment:
@@ -23,18 +51,24 @@ services:
     networks:
       - resilio_internal_net
 
-  # 2. Database PostgreSQL 17 (Terisolasi - Port TIDAK Dipublikasikan ke Publik)
+  # 3. Database PostgreSQL 17 (Non-Root UID 70, Port 5432 TIDAK Dipublikasikan)
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    user: "70:70"
     expose:
       - "5432"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-resilio_sec_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diatur di .env}
       POSTGRES_DB: ${POSTGRES_DB:-resilio_health}
+      PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       - pgdata_secure:/var/lib/postgresql/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-resilio_sec_user} -d ${POSTGRES_DB:-resilio_health}"]
       interval: 5s

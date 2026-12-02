@@ -1,0 +1,2 @@
+# Pastikan seluruh skrip shell selalu memakai akhiran baris LF agar bebas error CRLF di Windows (Git Bash / WSL2 / VM)
+*.sh text eol=lf

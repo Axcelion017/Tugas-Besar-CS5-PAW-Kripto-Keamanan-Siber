@@ -1,5 +1,8 @@
-# Dockerfile Hardening Produksi JagaMedis (v0.3 — Node 24 Alpine, Multi-Stage, Non-Root)
-# Memenuhi kaidah CIS Docker Benchmark: pengguna non-root (USER node), capability minimal, healthcheck aktif
+# Dockerfile Hardening Produksi JagaMedis (v0.3.5 — Node 24 Alpine, Multi-Stage, Non-Root)
+# Memenuhi CIS Docker Benchmark & Sub-CPMK 3 KKS (RSK-04):
+# - Base image minimalis node:24-alpine dengan patch OS terbaru (apk upgrade)
+# - Multi-stage build + prune devDependencies + penghapusan CLI npm/yarn di runner
+# - Eksekusi pengguna non-root 'node' (UID 1000) & HEALTHCHECK aktif
 
 # ==========================================
 # TAHAP 1: Pembangun Dependensi & Kompilasi (Builder)
@@ -8,8 +11,10 @@ FROM node:24-alpine AS builder
 
 WORKDIR /app
 
+RUN apk upgrade --no-cache
+
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm install --no-audit --no-fund
 
 COPY prisma ./prisma
 COPY prisma.config.ts tsconfig.json next.config.ts proxy.ts ./
@@ -24,6 +29,9 @@ COPY public ./public
 ENV NODE_ENV=production
 RUN npm run build
 
+# Hapus devDependencies agar citra runner hanya memuat paket runtime produksi
+RUN npm prune --omit=dev
+
 # ==========================================
 # TAHAP 2: Citra Produksi yang Diperkeras (Hardened Runner)
 # ==========================================
@@ -31,21 +39,28 @@ FROM node:24-alpine AS runner
 
 WORKDIR /app
 
-# Pengerasan Container 1: Jalankan sebagai pengguna non-root 'node' (UID 1000)
-USER node
+# Patch paket OS Alpine terbaru dan hapus manajer paket npm/yarn global yang tidak dibutuhkan saat runtime
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /opt/yarn*
 
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
 
 COPY --chown=node:node --from=builder /app/package.json ./package.json
+COPY --chown=node:node --from=builder /app/next.config.ts ./next.config.ts
+COPY --chown=node:node --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --chown=node:node --from=builder /app/node_modules ./node_modules
 COPY --chown=node:node --from=builder /app/.next ./.next
 COPY --chown=node:node --from=builder /app/public ./public
 COPY --chown=node:node --from=builder /app/prisma ./prisma
+
+# Pengerasan Container: Jalankan proses aplikasi sebagai pengguna non-root 'node' (UID 1000)
+USER node
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
 
-CMD ["npm", "run", "start"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
