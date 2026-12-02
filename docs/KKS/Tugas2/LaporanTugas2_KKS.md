@@ -44,6 +44,12 @@ bcrypt.compare(patient123) = true
 bcrypt.compare(wrongpass)  = false
 ```
 
+### 1.3 Validasi Token Sesi DB & Peran pada Setiap Operasi Klinis vs Batasan Browser
+- **Pemeriksaan Keberadaan Cookie Saja Tidak Memadai**: `proxy.ts` hanya berfungsi sebagai *network boundary* awal (cek keberadaan & panjang minimal cookie `resilio_session_token` sebelum render). Seluruh operasi klinis sesungguhnya — baik Server Actions (`exam-actions.ts`, `exam-support-actions.ts`, `addendum-actions.ts`, `record-actions.ts`, `lookup-actions.ts`, `triage.ts`, `consent.ts`) maupun Route Handlers (`/api/sync/outbox`, `/api/attachments`, `/api/v1/medical-records/*`, `/api/v1/appointments/*`) — wajib memanggil `requireSession(allowedRoles)` (`features/auth/guard.ts`) atau `requireApiSession()` (`lib/api/auth.ts`) yang **mencocokkan token sesi langsung ke tabel `sessions` PostgreSQL**, memeriksa masa kedaluwarsa (`expiresAt`), dan memvalidasi peran serta `access_grants`/PIN 6-digit.
+- **Batasan & Penyesuaian Risiko Penyimpanan Kunci & Otorisasi di Browser (`TB-2`)**:
+  - Otorisasi tampilan di browser (`RoleNav`, React state, `localStorage`) diperlakukan murni sebagai *presentation layer* (UX), bukan batas keamanan.
+  - Pada kondisi berjalan `v0.3.5`, `encryptionKeyHex` masih tersimpan di tabel `patients` dan dikirim ke memori JS browser saat sesi terotorisasi — kelemahan ini didokumentasikan secara transparan pada `THR-09` & `RSK-02` ([risk-register.md](../Security/risk-register.md)) dengan kontrol aktif (anti-BOPLA, CSP anti-XSS, cookie `HttpOnly`) dan rencana kontrol lanjutan (`CryptoKey` `extractable: false`, *zeroize* kunci saat logout/*idle*, serta *key wrapping* `PBKDF2`/`Argon2id` berbasis *passphrase*).
+
 ---
 
 ## 2. Kriteria 2 — Hardening Sistem Operasi VM & Container (30 Poin)
