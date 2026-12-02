@@ -4,6 +4,21 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [v0.3.5-kks] - 2026-12-02 — Penyelarasan Penuh Tugas 1 (`sec-0.1`), Hardening Riil VM/Container Tugas 2 (`sec-0.2`), & 36 Standar Acuan
+> Rincian berkas & verifikasi lengkap: [docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md](docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md)
+
+### Reorganisasi & Penyelarasan Tugas 1 KKS (`docs/KKS/Security/`)
+- Memindahkan seluruh dokumen keamanan KKS (`docs/security/*`, `docs/keamanan.md`, `docs/THREAT_MODEL.md`) ke **`docs/KKS/Security/`** beserta indeks **`docs/KKS/README.md`** sejajar dengan `docs/PAW/` dan `docs/cryptography/`.
+- Memperbarui `asset-inventory.md` (14 aset sesuai 17 tabel `prisma/schema.prisma`, penanda 8 aset kriptografi), `dfd.md` (4 *Trust Boundaries* `TB-1`..`TB-4`, 10 proses klien/server terpisah, 18 aliran `DF-01`..`DF-18`), `threat-model.md` (16 ancaman STRIDE spesifik ber-skor $L \times I$), dan `risk-register.md` (5 Risiko Prioritas bersih **`RSK-01` s.d. `RSK-05`** + sekunder `RSK-06`..`RSK-10`, mekanisme penurunan $L$/$I$, & pemetaan Tugas 2/3).
+
+### Perbaikan Berbasis Pengujian Riil Tugas 2 KKS (`sec-0.2`) & Patching CVE
+- **Uji Akses Nyata Seimbang & Bcrypt DB**: Merombak `tests/access-control.test.ts` menjadi **20 tes integrasi nyata (`10 Positif vs 10 Negatif`)** memanggil `proxy.ts`, `requireSession()`, `requireApiSession()`, & 9 Route Handlers API; merekam bukti hash `Bcrypt` (`$2b$10$`, 60 karakter) riil PostgreSQL 17 ke `security/access-tests.md`.
+- **Hardening VM Ubuntu 22.04 LTS Nyata (`jagamedis-vm`)**: Menghapus skrip tiruan container `scripts/setup-docker-node.sh` dan menggantinya dengan VM Ubuntu 22.04 LTS nyata via **Lima (`scripts/setup-vm.sh` & `scripts/harden-os.sh`)** tanpa `skip-test` Lynis — menghasilkan `permitrootlogin no`, `passwordauthentication no`, UFW aktif, serta skor **Lynis 3.0.7 asli naik `58 -> 75`** (`security/lynis-{before,after}.txt`).
+- **Hardening Container, Trivy 0 CVE, & SBOM CycloneDX 1.7**: Memperkeras `Dockerfile` (`node:24-alpine`, `apk upgrade`, `npm prune --omit=dev`, hapus CLI `npm`/`yarn`, `USER node`) & `docker-compose.yml` (3 container non-root `gateway` UID 101, `app` UID 1000, `db` UID 70; `cap_drop: ALL`; **port `app` & `db` tidak dipublikasikan**). Mem-patch `next@^16.4.5` & overrides (`cross-spawn`, `effect`, `sharp`) sehingga **Trivy v0.76.2 asli turun dari 642 kerentanan (13 CRITICAL) menjadi 0 kerentanan total**, disertai **SBOM CycloneDX 1.7 asli (`237` komponen)**.
+- **Panduan Lintas OS (macOS & Windows) & Katalog 36 Standar**: Menambahkan `.gitattributes` (`*.sh text eol=lf`), memperbarui `scripts/verify-hardening.sh` (deteksi Lima/Multipass/Linux-WSL2, **5/5 pilar lulus**), menulis `docs/KKS/Tugas2/{LaporanTugas2_KKS,PANDUAN_UJI_DAN_DEMO}.md` & `docs/KKS/PANDUAN_VM_DOCKER_DAN_DEPLOYMENT.md`, serta memperluas katalog pusat `docs/standar/matriks_standar_acuan_v0.3.md` dari 30 menjadi **36 Standar Acuan**.
+
+---
+
 ## [v0.3.5] - 2026-11-26 — Core REST API v1 (Opsi A) Berstandar RFC 9457 Problem Details
 > Spesifikasi lengkap & backlog Phase B (Next Session): [docs/PAW/rest_api_v1.md](docs/PAW/rest_api_v1.md)
 

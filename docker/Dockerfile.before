@@ -1,0 +1,13 @@
+# Dockerfile Baseline SEBELUM Perbaikan (Untuk Perbandingan Pemindaian Trivy Before vs After)
+# Sengaja menggunakan base image Debian lama (node:20.9.0-bullseye-slim), single-stage,
+# dan berjalan sebagai root (UID 0) untuk mereproduksi kondisi sebelum hardening (sec-0.2).
+
+FROM node:20.9.0-bullseye-slim
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+
+EXPOSE 3000
+
+CMD ["node", "-v"]

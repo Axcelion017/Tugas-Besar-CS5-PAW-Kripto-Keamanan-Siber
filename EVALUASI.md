@@ -132,3 +132,18 @@ Pengujian otomatis kepatuhan WCAG 2.1 AA, *Progressive Disclosure*, isolasi ceta
 | **F4-02** | `F4.2` | Pemindaian seluruh berkas `app/`, `features/`, dan `components/` dari dialog pemblokir `window.alert()` / `window.confirm()` | Nielsen #5 & WCAG 2.1 AA | **0 pelanggaran** — seluruh konfirmasi memakai `<ConfirmModal>` | **LULUS (PASS)** |
 | **F4-03** | `F4.2` | Kepatuhan atribut WCAG (`role="dialog"`, `aria-modal`, `Escape`, `aria-live`, `#main-content`, `sr-only`, `error.digest`, `<details>` Progressive Disclosure, portal cetak) | WCAG 2.1 Level AA & Nielsen #2 | Seluruh komponen & halaman lulus pengecekan struktural | **LULUS (PASS)** |
 | **F4-04** | `F4.3` | Hardening `Dockerfile` (`node:24-alpine`, `USER node`, `HEALTHCHECK`), `docker-compose.yml` (tanpa password hardcode, `cap_drop: ALL`), & `.env.example` | OWASP Docker / CIS Benchmark | Seluruh standar container produksi & higienitas kredensial terpenuhi | **LULUS (PASS)** |
+
+---
+
+## 9. Matriks Verifikasi Riil Tugas 1 & Tugas 2 KKS (`v0.3.5`, 2 Desember 2026)
+
+Pengujian keamanan nyata lintas 5 pilar diverifikasi secara otomatis melalui `./scripts/verify-hardening.sh`, Vitest, PostgreSQL 17, Lima VM Ubuntu 22.04 LTS, Docker Desktop, dan Trivy v0.76.2 pada cabang `Fiksasi-Tugas-1`:
+
+| ID Uji | Pilar KKS | Skenario & Alat Uji Riil | Standar Acuan | Hasil Aktual Terverifikasi | Status |
+| :--- | :---: | :--- | :--- | :--- | :---: |
+| **KKS-01** | `K1` | 20 uji akses RBAC & Anti-BOLA seimbang (`10 Positif vs 10 Negatif`) pada `tests/access-control.test.ts` | OWASP ASVS V4, API1/API5:2023, RFC 9457 | **20/20 lulus** (`182ms`) memanggil `proxy.ts`, `requireSession()`, `requireApiSession()`, & 9 Route Handlers API | **LULUS (PASS)** |
+| **KKS-02** | `K1` | Verifikasi hash kata sandi *slow hashing* pada 4 akun seed di tabel PostgreSQL `users` | OWASP Password Storage, NIST SP 800-63B | 100% `$2b$10$` panjang 60 karakter dengan salt unik per akun; `bcrypt.compare` `true`/`false` tervalidasi | **LULUS (PASS)** |
+| **KKS-03** | `K2a` | Hardening Host VM Ubuntu 22.04 LTS (`jagamedis-vm` via Lima `vz`, `Linux 5.15.0-198-generic`, `systemd`) | CIS Ubuntu Benchmark, Peraturan BSSN No. 4/2021 | `sshd -T`: `permitrootlogin no` & `passwordauthentication no`; UFW aktif *default deny*; **Lynis 3.0.7 asli naik `58` (254 tes) $\rightarrow$ `75` (263 tes)** tanpa `skip-test` | **LULUS (PASS)** |
+| **KKS-04** | `K2b` | Hardening 3 container (`gateway`, `app`, `db`) & validasi `docker compose config` | CIS Docker Benchmark | Seluruh container non-root (`UID 101`, `UID 1000`, `UID 70`), `cap_drop: ALL`, `no-new-privileges:true`, **port `app` (`3000`) & `db` (`5432`) tidak dipublikasikan** | **LULUS (PASS)** |
+| **KKS-05** | `K3` | Pemindaian **Trivy v0.76.2** sebelum (`jagamedis:v0.1-before`) vs sesudah (`jagamedis:sec-0.2`) & SBOM | CycloneDX v1.7, NTIA SBOM | Turun dari **642 kerentanan (13 CRITICAL)** menjadi **0 kerentanan total (`0 CRITICAL`)** pasca patch `next@^16.4.5` & overrides; SBOM CycloneDX 1.7 asli memuat **237 komponen** | **LULUS (PASS)** |
+| **KKS-06** | `QA` | Verifikasi lintas pilar `./scripts/verify-hardening.sh`, Vitest, & analisis statis `npm run lint` | ISO/IEC 25010 | **5/5 pilar `verify-hardening.sh` lulus**, `24/24` Vitest (`access-control` + `phase4`), ESLint **0 error / 0 warning** | **LULUS (PASS)** |
