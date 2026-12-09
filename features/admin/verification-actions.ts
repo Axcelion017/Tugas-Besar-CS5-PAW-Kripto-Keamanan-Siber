@@ -1,5 +1,6 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { AccountStatus, FaskesStatus, FaskesType, TicketStatus } from "@prisma/client";
 import { randomInt } from "node:crypto";
@@ -181,6 +182,11 @@ export async function createFaskesServerAction(params: {
       },
     });
 
+    try {
+      updateTag("faskes");
+    } catch {
+      // Diabaikan secara aman di luar request context Next.js (mis. Vitest)
+    }
     safeRevalidate(["/admin/faskes", "/pasien/faskes"]);
 
     return {

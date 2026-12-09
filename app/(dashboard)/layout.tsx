@@ -58,6 +58,7 @@ export default function DashboardLayout({
     verifySession();
     return () => {
       active = false;
+      loggedPathRef.current = null;
       setSession(null);
       setIsChecking(true);
     };
