@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
-  title: JagaMedis REST API v1 — Master Faskes
+  title: JagaMedis REST API v1 — Master Faskes & Layanan Cuaca
   version: 0.3.5
-  summary: Kontrak REST API v1 untuk manajemen Master Fasilitas Pelayanan Kesehatan (Faskes) pada JagaMedis HIS.
+  summary: Kontrak REST API v1 untuk manajemen Master Faskes serta konsumsi layanan cuaca eksternal (Open-Meteo) pada JagaMedis HIS.
   description: >-
-    Spesifikasi OpenAPI 3.1.0 untuk 6 operasi aktual domain Master Faskes di bawah `/api/v1`
-    pada JagaMedis (Next.js 16 App Router, Prisma 7 PostgreSQL, Zod v4).
+    Spesifikasi OpenAPI 3.1.0 untuk 7 operasi aktual di bawah `/api/v1` (6 operasi domain Master Faskes
+    dan 1 operasi layanan cuaca eksternal `GET /cuaca`) pada JagaMedis (Next.js 16 App Router,
+    Cache Components, Prisma 7 PostgreSQL, Zod v4).
     Seluruh respons galat mengikuti RFC 9457 (`application/problem+json`).
-    Operasi baca direktori (`GET /faskes`, `GET /faskes/{id}`) bersifat publik, sedangkan
-    operasi mutasi (`POST`, `PATCH`, `DELETE`) memerlukan sesi peran `admin` melalui cookie HTTP-Only
-    `resilio_session_token`.
+    Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /cuaca`) dapat diakses tanpa sesi,
+    sedangkan operasi mutasi (`POST`, `PATCH`, `DELETE`) memerlukan sesi peran `admin` melalui cookie
+    HTTP-Only `resilio_session_token`.
   license:
     name: MIT
     identifier: MIT

@@ -1,5 +1,6 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { AuditAction, AuditSeverity, FaskesStatus } from "@prisma/client";
 import { requireSession, recordSecurityAuditBestEffort } from "@/features/auth/guard";
@@ -89,6 +90,11 @@ export async function toggleFaskesKillSwitchServerAction(
       detail: `Admin ${auth.session.name} mengubah status isolasi faskes ${updated.nama} (${faskesId}) menjadi ${newStatus}.`,
     });
 
+    try {
+      updateTag("faskes");
+    } catch {
+      // Diabaikan secara aman di luar request context Next.js (mis. Vitest)
+    }
     safeRevalidate("/admin/faskes");
     safeRevalidate("/admin");
     safeRevalidate("/pasien/faskes");
