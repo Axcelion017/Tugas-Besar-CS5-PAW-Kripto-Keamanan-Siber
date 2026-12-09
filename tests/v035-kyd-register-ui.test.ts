@@ -100,10 +100,16 @@ describe("Opsi 1 & UX Pasien — Registrasi Nakes e-KYD 100% PostgreSQL & Higien
       path.join(root, "app", "(dashboard)", "pasien", "consent", "page.tsx"),
       "utf-8"
     );
-    const faskesSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "pasien", "faskes", "page.tsx"),
-      "utf-8"
-    );
+    const faskesSrc =
+      fs.readFileSync(
+        path.join(root, "app", "(dashboard)", "pasien", "faskes", "page.tsx"),
+        "utf-8"
+      ) +
+      "\n" +
+      fs.readFileSync(
+        path.join(root, "app", "(dashboard)", "pasien", "faskes", "FaskesCatalogClient.tsx"),
+        "utf-8"
+      );
 
     expect(rmeSrc).toContain("Rekam Medis Terlindungi");
     expect(rmeSrc).toContain("<details");

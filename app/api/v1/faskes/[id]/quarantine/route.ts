@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { AuditAction, AuditSeverity, FaskesStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { extractRequestMeta, requireApiSession } from "@/lib/api/auth";
@@ -57,7 +58,12 @@ export async function PATCH(request: NextRequest, context: RouteParams) {
       detail: `Admin ${auth.session.name} mengubah status isolasi faskes ${updated.nama} (${validId.id}) menjadi ${nextStatus}.${parsed.data.reason ? ` Alasan: ${parsed.data.reason}` : ""}`,
     });
 
-    safeRevalidate(["/admin/faskes", "/admin", "/pasien/faskes"]);
+    try {
+      revalidateTag("faskes", "max");
+    } catch {
+      // Diabaikan secara aman saat dipanggil di luar request context Next.js (mis. Vitest)
+    }
+    safeRevalidate(["/admin/faskes", "/admin"]);
 
     return jsonOk({
       id: updated.id,

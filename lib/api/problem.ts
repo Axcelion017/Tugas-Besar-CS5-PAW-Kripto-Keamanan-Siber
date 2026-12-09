@@ -31,6 +31,7 @@ export interface ProblemOptions {
     | "conflict"
     | "validation-error"
     | "rate-limited"
+    | "service-unavailable"
     | "internal-error";
   title: string;
   status: number;

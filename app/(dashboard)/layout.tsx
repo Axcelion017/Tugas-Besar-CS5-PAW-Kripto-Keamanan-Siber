@@ -58,6 +58,8 @@ export default function DashboardLayout({
     verifySession();
     return () => {
       active = false;
+      setSession(null);
+      setIsChecking(true);
     };
   }, [router]);
 
@@ -106,7 +108,7 @@ export default function DashboardLayout({
         Lewati ke Konten Utama
       </a>
       {/* Sidebar Navigasi Berdasarkan Role */}
-      <RoleNav session={session} />
+      <RoleNav key={session.id} session={session} />
 
       {/* Konten Utama */}
       <div className="flex-1 lg:pl-72 flex flex-col min-h-screen min-w-0">
