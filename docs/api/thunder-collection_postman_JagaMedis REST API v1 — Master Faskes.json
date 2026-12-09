@@ -1,0 +1,249 @@
+{
+    "info": {
+        "_postman_id": "2c91bb04-dbee-4793-bb4f-cda8d64b8d39",
+        "name": "JagaMedis REST API v1 — Master Faskes",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        "description": ""
+    },
+    "item": [
+        {
+            "name": "faskes",
+            "item": [
+                {
+                    "name": "{id}",
+                    "item": [
+                        {
+                            "name": "quarantine",
+                            "item": [
+                                {
+                                    "name": "Ubah status isolasi siber (kill-switch) fasilitas kesehatan",
+                                    "request": {
+                                        "method": "PATCH",
+                                        "url": {
+                                            "raw": "{{baseUrl}}/faskes/:id/quarantine",
+                                            "query": [],
+                                            "variable": [
+                                                {
+                                                    "key": "id",
+                                                    "value": "thunder"
+                                                }
+                                            ],
+                                            "path": [
+                                                "faskes",
+                                                ":id",
+                                                "quarantine"
+                                            ],
+                                            "host": [
+                                                "{{baseurl}}"
+                                            ]
+                                        },
+                                        "header": [
+                                            {
+                                                "key": "Cookie",
+                                                "value": "resilio_session_token={{resilio_session_token}}"
+                                            }
+                                        ],
+                                        "body": {
+                                            "mode": "raw",
+                                            "options": {
+                                                "raw": {
+                                                    "language": "json"
+                                                }
+                                            },
+                                            "raw": "{\n  \"status\": {},\n  \"reason\": \"thunder\"\n}"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Ambil detail satu fasilitas kesehatan",
+                            "request": {
+                                "method": "GET",
+                                "url": {
+                                    "raw": "{{baseUrl}}/faskes/:id",
+                                    "query": [],
+                                    "variable": [
+                                        {
+                                            "key": "id",
+                                            "value": "thunder"
+                                        }
+                                    ],
+                                    "path": [
+                                        "faskes",
+                                        ":id"
+                                    ],
+                                    "host": [
+                                        "{{baseurl}}"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            "name": "Perbarui sebagian data profil fasilitas kesehatan",
+                            "request": {
+                                "method": "PATCH",
+                                "url": {
+                                    "raw": "{{baseUrl}}/faskes/:id",
+                                    "query": [],
+                                    "variable": [
+                                        {
+                                            "key": "id",
+                                            "value": "thunder"
+                                        }
+                                    ],
+                                    "path": [
+                                        "faskes",
+                                        ":id"
+                                    ],
+                                    "host": [
+                                        "{{baseurl}}"
+                                    ]
+                                },
+                                "header": [
+                                    {
+                                        "key": "Cookie",
+                                        "value": "resilio_session_token={{resilio_session_token}}"
+                                    }
+                                ],
+                                "body": {
+                                    "mode": "raw",
+                                    "options": {
+                                        "raw": {
+                                            "language": "json"
+                                        }
+                                    },
+                                    "raw": "{\n  \"nama\": \"thunder\",\n  \"tipe\": {},\n  \"alamat\": \"thunder\",\n  \"kota\": \"thunder\",\n  \"kontak\": \"thunder\",\n  \"spesialisasiList\": [\n    \"thunder\"\n  ],\n  \"kategoriPenyakit\": [\n    \"thunder\"\n  ]\n}"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Hapus fasilitas kesehatan",
+                            "request": {
+                                "method": "DELETE",
+                                "url": {
+                                    "raw": "{{baseUrl}}/faskes/:id",
+                                    "query": [],
+                                    "variable": [
+                                        {
+                                            "key": "id",
+                                            "value": "thunder"
+                                        }
+                                    ],
+                                    "path": [
+                                        "faskes",
+                                        ":id"
+                                    ],
+                                    "host": [
+                                        "{{baseurl}}"
+                                    ]
+                                },
+                                "header": [
+                                    {
+                                        "key": "Cookie",
+                                        "value": "resilio_session_token={{resilio_session_token}}"
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Ambil daftar fasilitas kesehatan dengan filter dan pagination",
+                    "request": {
+                        "method": "GET",
+                        "url": {
+                            "raw": "{{baseUrl}}/faskes?page=1&limit=20&kota=thunder&poli=thunder&gejala=thunder&tipe=RUMAH_SAKIT&status=ACTIVE&q=thunder",
+                            "query": [
+                                {
+                                    "key": "page",
+                                    "value": "1"
+                                },
+                                {
+                                    "key": "limit",
+                                    "value": "20"
+                                },
+                                {
+                                    "key": "kota",
+                                    "value": "thunder"
+                                },
+                                {
+                                    "key": "poli",
+                                    "value": "thunder"
+                                },
+                                {
+                                    "key": "gejala",
+                                    "value": "thunder"
+                                },
+                                {
+                                    "key": "tipe",
+                                    "value": "RUMAH_SAKIT"
+                                },
+                                {
+                                    "key": "status",
+                                    "value": "ACTIVE"
+                                },
+                                {
+                                    "key": "q",
+                                    "value": "thunder"
+                                }
+                            ],
+                            "variable": [],
+                            "path": [
+                                "faskes"
+                            ],
+                            "host": [
+                                "{{baseurl}}"
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "Tambah fasilitas kesehatan baru",
+                    "request": {
+                        "method": "POST",
+                        "url": {
+                            "raw": "{{baseUrl}}/faskes",
+                            "path": [
+                                "faskes"
+                            ],
+                            "host": [
+                                "{{baseurl}}"
+                            ]
+                        },
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "resilio_session_token={{resilio_session_token}}"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            },
+                            "raw": "{\n  \"id\": \"thunder\",\n  \"kodeFaskes\": \"thunder\",\n  \"nama\": \"thunder\",\n  \"tipe\": {},\n  \"alamat\": \"thunder\",\n  \"kota\": \"thunder\",\n  \"kontak\": \"thunder\",\n  \"spesialisasiList\": [],\n  \"kategoriPenyakit\": []\n}"
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "name": "Cuaca (Open-Meteo)",
+            "request": {
+                "method": "GET",
+                "url": {
+                    "raw": "{{baseUrl}}/cuaca",
+                    "path": [
+                        "cuaca"
+                    ],
+                    "host": [
+                        "{{baseurl}}"
+                    ]
+                }
+            }
+        }
+    ]
+}

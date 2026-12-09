@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { revalidateTag } from "next/cache";
 import { FaskesStatus, FaskesType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireApiSession } from "@/lib/api/auth";
@@ -125,7 +126,12 @@ export async function POST(request: NextRequest) {
       },
     });
 
-    safeRevalidate(["/admin/faskes", "/pasien/faskes"]);
+    try {
+      revalidateTag("faskes", "max");
+    } catch {
+      // Diabaikan secara aman saat dipanggil di luar request context Next.js (mis. Vitest)
+    }
+    safeRevalidate("/admin/faskes");
 
     return jsonOk(
       {

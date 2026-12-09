@@ -55,6 +55,13 @@ export default function RegisterNakesPage() {
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    return () => {
+      setIsSubmitting(false);
+      setErrorMsg("");
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function loadFaskes() {
       try {

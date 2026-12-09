@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { saveSession, normalizeRole } from "@/lib/auth/auth";
@@ -25,6 +25,15 @@ function LoginForm() {
       : ""
   );
   const [isLoading, setIsLoading] = useState(false);
+
+  // Reset state saat halaman disembunyikan oleh Next.js 16 <Activity> agar tidak tersangkut saat kembali ke /login
+  useEffect(() => {
+    return () => {
+      setIsLoading(false);
+      setErrorMsg("");
+      setPassword("");
+    };
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

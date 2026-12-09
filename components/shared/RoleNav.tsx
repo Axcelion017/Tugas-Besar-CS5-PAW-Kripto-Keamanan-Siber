@@ -70,6 +70,8 @@ export function RoleNav({ session }: RoleNavProps) {
   }, [role]);
 
   const handleConfirmLogout = async () => {
+    setShowLogoutModal(false);
+    setMobileMenuOpen(false);
     try {
       await logoutServerAction();
     } catch {

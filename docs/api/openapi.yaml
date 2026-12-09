@@ -23,6 +23,8 @@ security: []
 tags:
   - name: Faskes
     description: Direktori nasional fasilitas pelayanan kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas) serta kontrol isolasi siber (kill-switch).
+  - name: Cuaca
+    description: Konsumsi layanan cuaca eksternal (Open-Meteo) secara aman melalui server proxy JagaMedis.
 
 paths:
   /faskes:
@@ -270,6 +272,34 @@ paths:
           $ref: "#/components/responses/ValidationErrorProblem"
         "500":
           $ref: "#/components/responses/InternalErrorProblem"
+
+  /cuaca:
+    get:
+      tags:
+        - Cuaca
+      summary: Ambil prakiraan suhu terkini dari layanan cuaca eksternal
+      description: >-
+        Mengambil data suhu terkini (Open-Meteo) melalui lapisan server (`lib/eksternal/cuaca.ts`)
+        dengan batas waktu 3 detik dan validasi Zod. Respons sukses dikirim bersama header
+        `Cache-Control: no-store`.
+      operationId: ambilCuaca
+      responses:
+        "200":
+          description: Data cuaca terkini berhasil diambil dari layanan eksternal.
+          headers:
+            Cache-Control:
+              description: Mencegah caching data cuaca dinamis di browser atau proxy perantara.
+              required: true
+              schema:
+                type: string
+                examples:
+                  - no-store
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cuaca"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailableProblem"
 
 components:
   securitySchemes:
@@ -690,6 +720,25 @@ components:
         data:
           $ref: "#/components/schemas/QuarantineFaskesResult"
 
+    Cuaca:
+      type: object
+      additionalProperties: false
+      description: Ringkasan suhu terkini dari layanan cuaca eksternal Open-Meteo.
+      required:
+        - suhuC
+        - waktu
+      properties:
+        suhuC:
+          type: number
+          description: Suhu udara terkini dalam derajat Celsius.
+          examples:
+            - 31.2
+        waktu:
+          type: string
+          description: Penanda waktu pengukuran cuaca pada zona waktu Asia/Jakarta.
+          examples:
+            - "2026-10-16T15:30"
+
     ProblemFieldError:
       type: object
       additionalProperties: false
@@ -788,6 +837,13 @@ components:
 
     ValidationErrorProblem:
       description: Payload JSON valid secara sintaksis tetapi melanggar skema validasi Zod v4.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    ServiceUnavailableProblem:
+      description: Layanan cuaca eksternal tidak dapat dihubungi, melewati batas waktu, atau mengembalikan format respons tidak valid.
       content:
         application/problem+json:
           schema:

@@ -1,6 +1,6 @@
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
@@ -9,14 +9,133 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 
-## Migrated Hermes Memory
+## 1. Project Identity & Tech Stack (`v0.3.5`)
 
-Next.js 16 + React 19 environment strictly enforces React Compiler rules: avoid Date.now()/Math.random() in component body (move helpers outside component scope); avoid synchronous setState in useEffect (defer client storage reads with setTimeout(..., 0) to avoid hydration mismatch and react-hooks/set-state-in-effect). When expanding mock schemas, always merge localStorage data with default records and use optional chaining (?.) because user browsers retain stale objects missing new fields.
+**JagaMedis** (formerly *Resilio-Health*) is a Cryptographic Offline-First Hospital Information System (HIS) and Electronic Medical Record (RME) built across three integrated coursework tracks: **PAW** (Web Application Development), **Kriptografi**, and **KKS** (Cybersecurity).
 
-In JagaMedis (Next.js App Router), avoid middleware URL rewrites for in-dashboard dynamic route 404s because they break RSC flight streaming and eject users from the dashboard layout; use in-page not-found states with components/ui/Skeleton.tsx, loading.tsx, and error.tsx boundaries.
+- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **53 compiled routes + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
+- **Database & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **17 models & 14 enums**), Zod `^4.6.7`, `bcryptjs ^3.0.3` (10 salt rounds `$2b$10$`).
+- **Visualization & Offline PWA**: Recharts `^3.10.1`, W3C Web Crypto API, IndexedDB (`resilio_offline_db`), Service Worker (`public/sw.js`), Web Manifest (`public/manifest.json`).
+- **Quality & Security Overrides**: Vitest `^5.0.4` (`npx vitest run` — **11 test files / 90 scenarios**), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
 
-Zod v4 enforces clean single-argument parameter objects: pass `{ message: "..." }` uniformly across primitives (`z.string({ message: ... })`, `z.number({ message: ... })`, `z.enum([...], { message: ... })`); do not use Zod v3 `required_error`, `invalid_type_error`, or `errorMap` which cause TypeScript overload errors (TS2769 / TS2353). In JagaMedis, database modeling strictly separates searchable metadata (ICD-10, timestamps, IDs) from client-side encrypted payloads (`encrypted_payload`, `iv_hex`, `hmac_digest`).
+---
 
-Zod v4 in Next.js 16/TypeScript requires uniform `{ message: "..." }` across string/number/enum schemas; Zod v3 `{ required_error }`, `{ invalid_type_error }`, and enum `{ errorMap }` cause TS2769 overload errors. In Server Actions, parse FormData checkboxes as `val === "true" || val === "on"` and call `redirect()` outside try/catch blocks because it throws an internal NEXT_REDIRECT error.
+## 2. Architecture, Routing & RBAC Conventions
 
-In Zod v4, use `{ message: "..." }` uniformly across primitives and `z.enum`; deprecated v3 `{ required_error }` and `errorMap` cause TypeScript TS2769 overload errors. Shared server state (e.g. session store) must live in separate non-action files (e.g. `lib/auth/sessionStore.ts`) rather than `"use server"` files so both Server Actions and Route Handlers can import without compiler errors.
+- **Hybrid Feature-Modular (`features/`)**: Business logic, queries, and workspaces live in `features/{auth,appointments,medical-records,dashboard,admin}/`. Keep core domain modules `<= 350` LOC (ISO/IEC 25010).
+- **Server Actions vs Shared Server State**: `lib/actions/*` serves as thin `"use server"` compatibility facades. Shared server modules (`lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`) **must** live in non-`"use server"` files so both Server Actions and Route Handlers can import them without Next.js compiler errors.
+- **Network Boundary vs True Auth Enforcement**:
+  - `proxy.ts` (`export function proxy(request: NextRequest)`, the Next.js 16 replacement for deprecated `middleware.ts`) checks `resilio_session_token` cookie presence and length on `/beranda`, `/pasien`, `/staf`, `/nakes`, and `/admin` as an outer perimeter only.
+  - **Cookie existence alone is never sufficient**: 100% of clinical and protected Server Actions and Route Handlers must validate the session token against PostgreSQL `sessions` (`expiresAt`), verify role (`allowedRoles`), and enforce object consent (`access_grants` / 6-digit PIN) via `requireSession()` (`features/auth/guard.ts`) or `requireApiSession()` (`lib/api/auth.ts`), recording `IDOR_BLOCKED` on violations.
+- **REST API Layout (21 Route Handlers)**:
+  - **17 Core REST API v1 routes** under `app/api/v1/*` (`faskes`, `appointments` + `check-in`/`triage`/`assign-dpjp`, `medical-records` + `addenda`, `access-grants` + `revoke`, `patients/me/family-members`, `trouble-tickets`) standardized on **RFC 9457 (`application/problem+json`)**.
+  - **4 utility routes** under `app/api/{health,auth/session,sync/outbox,attachments}` (`GET /api/health` remains unversioned for Docker `HEALTHCHECK`).
+- **4 RBAC Roles**: `pasien`, `staf` (admission & triage), `nakes` (DPJP doctor), and `admin` (regulator, e-KYC/e-KYD, SIEM, Faskes Ransomware Kill-Switch `QUARANTINED`). Demo login accounts (`dr_andi`, `suster_maya`, `budi`, `admin`) are gated by `NEXT_PUBLIC_ENABLE_DEMO_LOGIN`.
+- **UI, A11y & Error Handling**:
+  - Clean enterprise UI using monochrome SVG icons (`components/ui/Icons.tsx`) and zero casual emojis.
+  - WCAG 2.1 AA dialogs/toasts (`Modal.tsx`, `ConfirmModal.tsx`, `ToastBanner.tsx`) — never `window.alert()` or `window.confirm()`.
+  - Anti-alert-fatigue clinical palette (`border-l-4` active indicator in `RoleNav.tsx`) and isolated A4 print portal (`PrintableMedicalResume.tsx`).
+  - **Never** use middleware URL rewrites for in-dashboard dynamic route 404s (breaks RSC flight streaming and ejects users from the dashboard layout). Keep active sessions and dashboard chrome intact using in-dashboard `not-found.tsx`, `error.tsx`, `loading.tsx`, and `components/ui/Skeleton.tsx`.
+
+---
+
+## 3. Next.js 16, React 19 Compiler & Zod v4 Rules
+
+- **Next.js 16**:
+  - Consult `node_modules/next/dist/docs/` before writing unfamiliar APIs.
+  - `params`, `searchParams`, `cookies()`, and `headers()` are async (`await`).
+  - Parse `FormData` checkboxes as `val === "true" || val === "on"`.
+  - Call `redirect()` **outside** `try/catch` blocks because it throws an internal `NEXT_REDIRECT` error.
+  - Use the shared `safeRevalidate` helper (`lib/utils/revalidate.ts`).
+- **React 19 Compiler**:
+  - Do not call `Date.now()` or `Math.random()` inside component render bodies (hoist impure helpers outside component scope).
+  - Do not call synchronous `setState` directly inside `useEffect`; defer client storage reads (`localStorage`/IndexedDB) with `setTimeout(..., 0)` to avoid hydration mismatches and `react-hooks/set-state-in-effect`.
+  - When extending client-cached/mock schemas, merge stored objects with defaults and use optional chaining (`?.`) because user browsers retain stale objects missing new fields.
+- **Zod v4 (`^4.6.7`)**:
+  - Always pass the single-argument `{ message: "..." }` parameter object uniformly across primitives and enums (`z.string({ message })`, `z.number({ message })`, `z.enum([...], { message })`).
+  - **Never** use deprecated Zod v3 `required_error`, `invalid_type_error`, or `errorMap` (causes TypeScript `TS2769` / `TS2353` overload errors).
+
+---
+
+## 4. Database, Zero-Knowledge Cryptography & Security Hardening
+
+- **Database (`prisma/schema.prisma`)**:
+  - 17 models & 14 enums on PostgreSQL 17; enforce `onDelete: Restrict` across medical/master entities (Permenkes No. 24/2022 retention) and immutable addenda (`version + 1`, never overwrite/delete clinical history).
+  - Strictly separate searchable operational metadata (`primary_icd10`, timestamps, foreign keys) from client-side encrypted clinical payloads (`encrypted_payload`, `iv_hex`, `hmac_digest`) in `medical_records` and `medical_images`.
+  - `prisma/seed.ts` is idempotent (`upsert`), seeds `$2b$10$` Bcrypt hashes, and syncs appointment dates to WIB (`Asia/Jakarta`). Re-run `npx prisma db seed` if date-sensitive seed tests fail on a new calendar day.
+- **Cryptography (`lib/crypto/`, `features/medical-records/crypto-service.ts`)**:
+  - Client-side `AES-256-GCM` + 96-bit CSPRNG IV (`crypto.getRandomValues`) + context-binding `AAD` (`PATIENT:id|RECORD:id|V:v`) + `HKDF-SHA256` (RFC 5869 separating `encKey` and `macKey`) + constant-time `HMAC-SHA256` (`crypto.subtle.verify`, pure fail-closed + `HMAC_MISMATCH` SIEM logging).
+  - W3C `crypto.subtle` and Service Worker require a **Secure Context** (`https://` or `localhost`/`127.0.0.1`, e.g., via SSH port forwarding for VM testing).
+- **Browser Key & Auth Boundary Caveat (`THR-09` / `RSK-02`)**:
+  - Browser UI (`RoleNav`, React state, `localStorage`) is strictly an untrusted presentation layer (`TB-2`).
+  - Currently, `patients.encryption_key_hex` is stored in DB and loaded into authorized browser JS memory (`PatientDetailWorkspace.tsx`, `useExamForm.ts`), mitigated today by anti-BOPLA filtering (`encryptionKeyHex: undefined` when `accessAllowed === false`), strict CSP headers (`next.config.ts`), and `HttpOnly` session cookies; planned Tahap C hardening adds `CryptoKey` `extractable: false`, key zeroization on logout/idle, and passphrase-based `PBKDF2`/`Argon2id` Key Wrapping.
+- **KKS Host VM & Container Hardening (`sec-0.2`)**:
+  - **Ubuntu 22.04 LTS VM (`jagamedis-vm`)**: Provisioned on macOS via Lima (`vz` Apple Virtualization) or Windows via Multipass/VMware using `scripts/setup-vm.sh` & `scripts/harden-os.sh` (zero Lynis `skip-test` hacks; `sshd -T` `permitrootlogin no` & `passwordauthentication no`; UFW default deny incoming; real Lynis 3.0.7 score `58 -> 75`).
+  - **3 Non-Root Containers (`Dockerfile`, `docker-compose.yml`, `docker/nginx-unprivileged.conf`)**: `node:24-alpine` multi-stage build (`apk upgrade --no-cache`, `npm prune --omit=dev`, stripped `npm`/`npx`/`yarn` in runner); `gateway` (`UID 101` bound to `127.0.0.1:8080`), `app` (`UID 1000`, `expose: 3000` with **no** `ports:`), `db` (`UID 70`, `expose: 5432` with **no** `ports:`), all with `cap_drop: ALL`, `no-new-privileges:true`, and mandatory `${POSTGRES_PASSWORD:?}` env.
+  - **Real Security Evidence**: Trivy v0.76.2 scan `642 (13 CRITICAL) -> 0 total CVEs`; CycloneDX 1.7 SBOM (`237` components). Keep root `security/` intact (checked by `./scripts/verify-hardening.sh`) and mirrored to `docs/Tugas2/KKS/security/`.
+
+---
+
+## 5. Documentation Map & Sync Rules
+
+- Keep `docs/`, `CHANGELOG.md`, `EVALUASI.md`, `AI_LOG.md`, and `README.md` synchronized whenever schemas, models, or security controls change. Present architectural options before executing large tasks.
+- Preserve historical snapshots (`docs/audit/*`, `docs/praktikum/modul04..08.md`, `docs/evidence/verification.md`) unless explicitly asked; practical reports (`docs/praktikum/modul05.md`, etc.) must match practical sheet headings and verified terminal outputs.
+- **Key Locations**:
+  - `docs/PAW/`: `kebutuhan.md`, `arsitektur.md`, `database.md`, `rest_api_v1.md`
+  - `docs/cryptography/`: `CRYPTO_SPEC.md`
+  - `docs/KKS/`: `README.md`, `Security/` (`sec-0.1`: `asset-inventory.md`, `dfd.md`, `threat-model.md`, `risk-register.md`, `keamanan.md`, `THREAT_MODEL.md`), `Tugas2/` (`sec-0.2`: `LaporanTugas2_KKS.md`, `PANDUAN_UJI_DAN_DEMO.md`), `PANDUAN_VM_DOCKER_DAN_DEPLOYMENT.md`
+  - `docs/standar/matriks_standar_acuan_v0.3.md` (**36 reference standards**), `docs/perubahan/`, `docs/sop/simulasi_alur_dan_sop_jagamedis.md`, `docs/audit/`
+**Strict Verification & Git Policy**:
+  - Verify code changes with `npx vitest run`, ESLint, and TypeScript typechecking (`npx tsc --noEmit`) before concluding.
+  - Never execute `git commit`, `git tag`, or `git push` without explicit user approval.
+
+---
+
+## 6. Current Progress, Git Tag Status & Remaining Checklists
+
+- **Completed (`v0.3.5`)**:
+  - Milestones `v0.1` & `v0.2`; Refactoring Phases 1–4.
+  - **Audit Tahap A (`v0.3.4`, `P-01`..`P-05b`)**: Demo login gating, clinical palette/nav hygiene, IndexedDB outbox badge, `<350` LOC modular split, sliding-window rate limit (`HTTP 429`), CWE-204 anti-enumeration.
+  - **Core `v0.3.5`**: 17 RFC 9457 `/api/v1/*` routes, atomic PostgreSQL e-KYD signup.
+  - **KKS `sec-0.1` & `sec-0.2` Real Overhaul**: 14 assets, 4-TB DFD, 16 STRIDE threats, `RSK-01`..`RSK-05` (+ browser key/auth caveats), 20/20 RBAC tests, real Lima VM Lynis `58 -> 75`, Trivy `0` CVE, 36-standard catalog synced.
+  - **Current Baseline**: **90/90 Vitest tests (11 files)**, **53 Next.js routes + `ƒ Proxy`**, **ESLint (`0` errors/warnings)**, **`./scripts/verify-hardening.sh` (5/5 pillars PASS)**.
+- **Git Tag Policy**: Active tags are `v0.1`, `v0.2`, `sec-0.1`, `sec-0.2` (working branches `Fiksasi-Tugas-1` / `Fiksasi-Tugas-2`). **Do not create tag `v0.3` or `sec-0.3` yet** — reserved for Tugas 3 completion. Never run `git commit`, `git tag`, or `git push` without explicit user instruction.
+
+### Remaining — REST API v1 Phase B Backlog (`docs/PAW/rest_api_v1.md`)
+- [ ] **B-01**: Align `/api/v1/auth/session` (`GET`/`POST`/`DELETE`) to RFC 9457 (`Retry-After` on `429`) while keeping `/api/auth/session` alias.
+- [ ] **B-02**: `GET`/`PATCH /api/v1/patients/me` (self-profile, emergency contact, allergies).
+- [ ] **B-03**: `POST /api/v1/break-glass` (emergency IGD access + temporary grant + `CRITICAL` SIEM alert).
+- [ ] **B-04**: `GET`/`POST`/`PATCH /api/v1/referrals` & `/referrals/[id]` (cross-faskes referral lifecycle).
+- [ ] **B-05**: Migrate `/api/attachments` to `/api/v1/medical-records/[id]/attachments` & `/attachments/[id]` (RFC 9457).
+- [ ] **B-06**: Migrate `/api/sync/outbox` to `/api/v1/sync/outbox` (RFC 9457 for HMAC/Quarantine errors).
+- [ ] **B-07** & **B-08**: `GET`/`PATCH /api/v1/verifications/kyc` & `/kyd` (admin verification queues).
+- [ ] **B-09**: `GET /api/v1/audit-logs` (scoped patient audit trail & admin SIEM).
+- [ ] **B-10**: `GET /api/v1/openapi.json` (automated OpenAPI 3.1 specification).
+
+### Remaining — Audit Roadmap Tahap B (`v0.4` — `docs/audit/audit_ulang_menyeluruh_v0.3_26Nov2026.md`)
+- [ ] **P-06**: Streamline DB schema (`17 -> 12–13` tables: merge `kyc_submissions` + `kyd_submissions` into `verifications`, remove `active_encounters` overlap, add PostgreSQL `referrals` table removing remaining `localStorage` on `/staf/rujukan` & `/nakes/rujukan`, widen PKs to `VarChar(36)` UUID v4 while preserving `onDelete: Restrict`).
+- [ ] **P-07**: Strip/tokenize plaintext clinical summary columns (`diagnosisShort`, `vitalSignsTrend`) so clinical details exist exclusively inside AEAD ciphertext (`primaryIcd10` index only, UU PDP Pasal 4).
+- [ ] **P-08**: Finalize `FamilyMember` proxy isolation & key delegation (`UR-P11`).
+- [ ] **P-08b**: Tiered MFA — Email OTP (`HMAC-SHA256` hashed, 5-min TTL, max 5 attempts, 60s cooldown via Mailpit/Resend) + offline TOTP (`RFC 6238` + recovery codes) for `nakes`/`staf`/`admin`.
+- [ ] **P-09**: Playwright real-browser E2E suite (4 roles, offline PWA sync, A4 print, Break-Glass) & live Lighthouse audit (`>= 95` Accessibility, LCP `<= 2.5s`, CLS `<= 0.1`).
+
+### Remaining — Audit Roadmap Tahap C (`v1.0`) & Optional VPS Blueprint
+- [ ] **P-10**: Browser key hardening (`CryptoKey` `extractable: false`, key zeroization on logout/idle), passphrase-derived Key Wrapping (`PBKDF2`/`Argon2id` replacing raw `Patient.encryptionKeyHex`), and `X25519`/ECDH doctor key delegation.
+- [ ] **P-11**: OpenAPI 3.1 & HL7 FHIR R4 / SATUSEHAT interoperability mapping.
+- [ ] **P-12**: Tamper-evident SIEM audit export & UU PDP Pasal 46 3x24h incident workflow (`SOP-JM-05`/`06`).
+- [ ] **P-13**: GitHub Actions DevSecOps CI (`.github/workflows/ci.yml`: `tsc`, `eslint`, `vitest`, `playwright`, `npm audit`, Trivy `0` Critical/High, CycloneDX SBOM).
+- [ ] **VPS-01..VPS-06** *(optional/tentative)*: Caddy/Nginx TLS 1.3 HTTPS, `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false`, hardened Ubuntu host, edge rate-limiting, encrypted off-site `pg_dump` backups.
+
+---
+
+## 7. Verification & Troubleshooting Commands
+
+```bash
+npm run lint
+npx prisma db seed && npx vitest run
+npm run build
+./scripts/verify-hardening.sh
+POSTGRES_PASSWORD=demo_verify_only docker compose config --quiet
+```
+
+- **macOS ARM64 Tailwind v4 native binding bug (`npm/cli#4828`, missing `@tailwindcss/oxide-darwin-arm64`)**: recover cleanly with `rm -rf node_modules package-lock.json .next && npm install && npx prisma generate`.
