@@ -4,20 +4,19 @@ import { prisma } from "@/lib/db/prisma";
 import { BookingSchema } from "@/lib/validations/patient";
 import {
   AppointmentStatus,
-  AuditAction,
-  AuditSeverity,
   FaskesStatus,
   GrantEntityType,
   Prisma,
 } from "@prisma/client";
 import { randomInt } from "node:crypto";
-import { requireSession, recordSecurityAuditBestEffort } from "@/features/auth/guard";
+import { requireSession } from "@/features/auth/guard";
 import { safeRevalidate } from "@/lib/utils/revalidate";
 
 export interface AppointmentActionResponse {
   success: boolean;
   message?: string;
   data?: unknown;
+  fieldErrors?: Record<string, string>;
 }
 
 export async function createAppointmentServerAction(
@@ -30,9 +29,15 @@ export async function createAppointmentServerAction(
 
   const validation = BookingSchema.safeParse(rawData);
   if (!validation.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const issue of validation.error.issues) {
+      const key = String(issue.path[0] || "_root");
+      if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+    }
     return {
       success: false,
       message: validation.error.issues[0]?.message || "Format pemesanan jadwal tidak valid.",
+      fieldErrors,
     };
   }
 
@@ -85,7 +90,7 @@ export async function createAppointmentServerAction(
           patientId,
           faskesId,
           doctorId: dokterId,
-          tanggal: new Date(tanggal),
+          tanggal: new Date(`${tanggal}T00:00:00.000Z`),
           jam,
           poli: doctor?.specialty || poli,
           keluhanAwal,
@@ -100,7 +105,7 @@ export async function createAppointmentServerAction(
       });
 
       if (autoConsent) {
-        const visitDate = new Date(tanggal);
+        const visitDate = new Date(`${tanggal}T00:00:00.000Z`);
         const validUntil = new Date(
           Math.max(visitDate.getTime(), Date.now()) + 48 * 60 * 60 * 1000
         );
@@ -230,139 +235,5 @@ export async function getAppointmentsServerAction(filters?: {
   } catch (error: unknown) {
     console.warn("Get Appointments Error:", error);
     return { success: false, data: [] };
-  }
-}
-
-export async function updateAppointmentDetailsServerAction(
-  appointmentId: string,
-  params: { tanggal: string; jam: string; keluhanAwal?: string }
-): Promise<AppointmentActionResponse> {
-  const auth = await requireSession(
-    ["pasien", "staf", "admin"],
-    `updateAppointmentDetails:${appointmentId}`
-  );
-  if (!auth.ok) {
-    return { success: false, message: auth.message };
-  }
-
-  try {
-    const existing = await prisma.appointment.findUnique({ where: { id: appointmentId } });
-    if (!existing) {
-      return { success: false, message: "Tiket antrean tidak ditemukan." };
-    }
-
-    if (auth.role === "pasien" && existing.patientId !== auth.session.id) {
-      await recordSecurityAuditBestEffort({
-        actorId: auth.session.id,
-        actorName: auth.session.name,
-        actorRole: auth.role,
-        action: AuditAction.IDOR_BLOCKED,
-        targetResource: `/api/appointments/${appointmentId}`,
-        severity: AuditSeverity.CRITICAL,
-        detail: `BOLA Guard: Pasien ${auth.session.id} mencoba mengubah jadwal antrean milik pasien ${existing.patientId}.`,
-      });
-      return {
-        success: false,
-        message: "403 Forbidden: Anda tidak berwenang mengubah jadwal antrean milik pasien lain.",
-      };
-    }
-
-    if (existing.status === AppointmentStatus.COMPLETED) {
-      return {
-        success: false,
-        message: "Antrean yang sudah selesai diperiksa tidak dapat diubah jadwalnya.",
-      };
-    }
-
-    const updated = await prisma.appointment.update({
-      where: { id: appointmentId },
-      data: {
-        tanggal: new Date(params.tanggal),
-        jam: params.jam,
-        ...(params.keluhanAwal ? { keluhanAwal: params.keluhanAwal } : {}),
-      },
-    });
-
-    safeRevalidate(["/pasien", "/pasien/booking", "/pasien/audit-log", "/staf", "/nakes"]);
-
-    return {
-      success: true,
-      message: `Jadwal antrean berhasil diperbarui menjadi ${params.tanggal} pukul ${params.jam}.`,
-      data: updated,
-    };
-  } catch (error: unknown) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-      return {
-        success: false,
-        message:
-          "[Prisma P2025] Rekaman tidak ditemukan: Janji temu yang ingin diubah tidak ada di database.",
-      };
-    }
-    const msg = error instanceof Error ? error.message : "Kesalahan server";
-    return { success: false, message: `Gagal memperbarui jadwal: ${msg}` };
-  }
-}
-
-export async function deleteAppointmentServerAction(
-  appointmentId: string
-): Promise<AppointmentActionResponse> {
-  const auth = await requireSession(
-    ["pasien", "staf", "admin"],
-    `deleteAppointment:${appointmentId}`
-  );
-  if (!auth.ok) {
-    return { success: false, message: auth.message };
-  }
-
-  try {
-    const existing = await prisma.appointment.findUnique({ where: { id: appointmentId } });
-    if (!existing) {
-      return { success: false, message: "[Prisma P2025] Tiket antrean tidak ditemukan di database." };
-    }
-
-    if (auth.role === "pasien" && existing.patientId !== auth.session.id) {
-      await recordSecurityAuditBestEffort({
-        actorId: auth.session.id,
-        actorName: auth.session.name,
-        actorRole: auth.role,
-        action: AuditAction.IDOR_BLOCKED,
-        targetResource: `/api/appointments/${appointmentId}`,
-        severity: AuditSeverity.CRITICAL,
-        detail: `BOLA Guard: Pasien ${auth.session.id} mencoba menghapus jadwal antrean milik pasien ${existing.patientId}.`,
-      });
-      return {
-        success: false,
-        message: "403 Forbidden: Anda tidak berwenang menghapus jadwal antrean milik pasien lain.",
-      };
-    }
-
-    await prisma.appointment.delete({ where: { id: appointmentId } });
-
-    safeRevalidate(["/pasien", "/pasien/booking", "/pasien/audit-log", "/staf", "/nakes"]);
-
-    return {
-      success: true,
-      message: "Tiket antrean berhasil dibatalkan dan dihapus dari basis data.",
-      data: { id: appointmentId },
-    };
-  } catch (error: unknown) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError) {
-      if (error.code === "P2025") {
-        return {
-          success: false,
-          message:
-            "[Prisma P2025] Rekaman tidak ditemukan: Data antrean yang hendak dihapus tidak ada di database.",
-        };
-      }
-      if (error.code === "P2003") {
-        return {
-          success: false,
-          message:
-            "[Prisma P2003/RESTRICT] Larangan hapus: Antrean ini masih terikat dengan data medis/triase lain.",
-        };
-      }
-    }
-    const msg = error instanceof Error ? error.message : "Kesalahan server";
-    return { success: false, message: `Gagal membatalkan antrean: ${msg}` };
   }
 }

@@ -1,6 +1,12 @@
-import { encryptAES, decryptAES } from "@/lib/crypto/aes";
+import {
+  encryptAES,
+  decryptAES,
+  encryptBinaryAttachment,
+  decryptBinaryAttachment,
+} from "@/lib/crypto/aes";
 import { generateHMAC, verifyHMAC } from "@/lib/crypto/hmac";
 import { deriveSubKeysHKDF } from "@/lib/crypto/hkdf";
+import { bufToHex, hexToBuf, isValidHex } from "@/lib/crypto/hex";
 
 /**
  * Format Kanonikal Tunggal Payload SOAP Rekam Medis JagaMedis (Permenkes 24/2022).
@@ -47,8 +53,20 @@ export interface RecordCryptoContext {
   version: number;
 }
 
+export interface AttachmentCryptoContext {
+  attachmentId: string;
+  patientId: string;
+}
+
 export interface EncryptedMedicalPayloadBundle {
   encryptedPayload: string;
+  ivHex: string;
+  hmacDigest: string;
+  aad: string;
+}
+
+export interface EncryptedAttachmentBundle {
+  encryptedBlobHex: string;
   ivHex: string;
   hmacDigest: string;
   aad: string;
@@ -58,7 +76,7 @@ export type DecryptMedicalRecordResult =
   | {
       ok: true;
       hmacValid: true;
-      mode: "hkdf-aead" | "legacy-aes";
+      mode: "hkdf-aead";
       data: CanonicalSoapPayload;
     }
   | {
@@ -72,8 +90,11 @@ export const STATIC_FORBIDDEN_IV = "1234567890abcdef12345678";
 export const EMPTY_SHA256_HMAC =
   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
+/**
+ * Validasi ketat Master Key 256-bit (tepat 64 karakter heksadesimal murni tanpa spasi/awalan 0x).
+ */
 export function isValidMasterKeyHex(keyHex?: string | null): keyHex is string {
-  return typeof keyHex === "string" && /^[0-9a-fA-F]{64}$/.test(keyHex.trim());
+  return isValidHex(keyHex, 64);
 }
 
 /**
@@ -85,8 +106,15 @@ export function buildRecordAad(ctx: RecordCryptoContext): string {
 }
 
 /**
+ * Membangun AAD deterministik untuk lampiran citra medis terenkripsi.
+ */
+export function buildAttachmentAad(ctx: AttachmentCryptoContext): string {
+  return `ATTACHMENT:${ctx.attachmentId}|PATIENT:${ctx.patientId}`;
+}
+
+/**
  * Mengenkripsi payload SOAP menggunakan:
- * 1. HKDF-SHA256 (RFC 5869) untuk memisahkan encKey dan macKey dari masterKey pasien.
+ * 1. HKDF-SHA256 (RFC 5869) untuk memisahkan encKey dan macKey secara konsisten.
  * 2. AES-256-GCM (NIST SP 800-38D) dengan IV acak 96-bit CSPRNG dan AAD terikat.
  * 3. Encrypt-then-MAC HMAC-SHA256 atas ciphertext menggunakan macKey terpisah.
  */
@@ -97,12 +125,12 @@ export async function encryptMedicalRecordPayload(
 ): Promise<EncryptedMedicalPayloadBundle> {
   if (!isValidMasterKeyHex(masterKeyHex)) {
     throw new Error(
-      "Kunci enkripsi 256-bit (64 karakter hex) milik pasien tidak tersedia atau tidak valid."
+      "Kunci enkripsi 256-bit (tepat 64 karakter hex murni) milik pasien tidak tersedia atau tidak valid."
     );
   }
 
   const aad = buildRecordAad(ctx);
-  const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(masterKeyHex.trim(), ctx.patientId);
+  const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(masterKeyHex, ctx.patientId);
   const plaintext = JSON.stringify(payload);
 
   const { ciphertext, iv } = await encryptAES(plaintext, encKeyHex, aad);
@@ -117,10 +145,8 @@ export async function encryptMedicalRecordPayload(
 }
 
 /**
- * Mendekripsi dan memverifikasi integritas berkas RME dengan prinsip FAIL-CLOSED MURNI.
- * - Tidak pernah menerima Base64/Hex JSON plaintext.
- * - Tidak pernah menampilkan data klinis fiktif/fallback saat verifikasi gagal.
- * - Wajib memverifikasi HMAC-SHA256 (constant-time) sebelum membuka ciphertext AES-256-GCM + AAD.
+ * Mendekripsi dan memverifikasi integritas berkas RME dengan prinsip FAIL-CLOSED MURNI
+ * serta pemisahan kunci HKDF konsisten (tanpa jalur fallback key-reuse master key).
  */
 export async function decryptMedicalRecordPayload(
   record: {
@@ -137,88 +163,122 @@ export async function decryptMedicalRecordPayload(
       hmacValid: false,
       errorCode: "MISSING_KEY",
       message:
-        "Kunci enkripsi Zero-Knowledge 256-bit pasien tidak tersedia. Konten rekam medis dikunci (Fail-Closed).",
+        "Kunci enkripsi Zero-Knowledge 256-bit pasien tidak tersedia atau format hex tidak valid. Konten rekam medis dikunci (Fail-Closed).",
     };
   }
 
-  const cleanPayload = (record.encryptedPayload || "").trim();
-  const cleanIv = (record.ivHex || "").trim();
-  const cleanHmac = (record.hmacDigest || "").trim();
+  const rawPayload = record.encryptedPayload;
+  const rawIv = record.ivHex;
+  const rawHmac = record.hmacDigest;
 
   if (
-    !cleanPayload ||
-    !/^[0-9a-fA-F]+$/.test(cleanPayload) ||
-    cleanPayload.length % 2 !== 0 ||
-    !/^[0-9a-fA-F]{24}$/.test(cleanIv) ||
-    !/^[0-9a-fA-F]{64}$/.test(cleanHmac) ||
-    cleanIv.toLowerCase() === STATIC_FORBIDDEN_IV ||
-    cleanHmac.toLowerCase() === EMPTY_SHA256_HMAC
+    !isValidHex(rawPayload) ||
+    rawPayload.length < 32 ||
+    !isValidHex(rawIv, 24) ||
+    !isValidHex(rawHmac, 64) ||
+    rawIv.toLowerCase() === STATIC_FORBIDDEN_IV ||
+    rawHmac.toLowerCase() === EMPTY_SHA256_HMAC
   ) {
     return {
       ok: false,
       hmacValid: false,
       errorCode: "INVALID_FORMAT",
       message:
-        "Format ciphertext, IV 96-bit, atau digest HMAC-SHA256 tidak memenuhi standar AEAD. Dekripsi ditolak (Fail-Closed).",
+        "Format heksadesimal ciphertext, IV 96-bit, atau digest HMAC-SHA256 tidak memenuhi standar AEAD. Dekripsi ditolak (Fail-Closed).",
     };
   }
 
-  const cleanMaster = masterKeyHex.trim();
   const aad = buildRecordAad(ctx);
+  const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(masterKeyHex, ctx.patientId);
 
-  // 1. Jalur Utama: HKDF Key Separation + AES-256-GCM + AAD + Constant-Time HMAC
-  const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(cleanMaster, ctx.patientId);
-  const hkdfHmacValid = await verifyHMAC(cleanPayload, cleanHmac, macKeyHex);
-
-  if (hkdfHmacValid) {
-    try {
-      const plaintext = await decryptAES(cleanPayload, cleanIv, encKeyHex, aad);
-      const parsed = JSON.parse(plaintext) as CanonicalSoapPayload;
-      return {
-        ok: true,
-        hmacValid: true,
-        mode: "hkdf-aead",
-        data: parsed,
-      };
-    } catch {
-      return {
-        ok: false,
-        hmacValid: false,
-        errorCode: "DECRYPT_FAILED",
-        message:
-          "Tag autentikasi AES-256-GCM atau AAD konteks pasien tidak cocok. Konten rekam medis diblokir (Fail-Closed).",
-      };
-    }
+  // Verifikasi HMAC-SHA256 secara constant-time via W3C Web Crypto API sebelum dekripsi (Encrypt-then-MAC)
+  const hkdfHmacValid = await verifyHMAC(rawPayload, rawHmac, macKeyHex);
+  if (!hkdfHmacValid) {
+    return {
+      ok: false,
+      hmacValid: false,
+      errorCode: "HMAC_MISMATCH",
+      message:
+        "PERINGATAN INTEGRITAS: Tanda tangan HMAC-SHA256 tidak cocok! Data diduga telah dimanipulasi atau kunci tidak sesuai. Konten medis diblokir (Fail-Closed).",
+    };
   }
 
-  // 2. Jalur Kompatibilitas Terbatas: hanya untuk berkas AES-GCM asli pra-HKDF yang HMAC-nya valid
-  const legacyHmacValid = await verifyHMAC(cleanPayload, cleanHmac, cleanMaster);
-  if (legacyHmacValid) {
-    try {
-      const plaintext = await decryptAES(cleanPayload, cleanIv, cleanMaster);
-      const parsed = JSON.parse(plaintext) as CanonicalSoapPayload;
-      return {
-        ok: true,
-        hmacValid: true,
-        mode: "legacy-aes",
-        data: parsed,
-      };
-    } catch {
-      return {
-        ok: false,
-        hmacValid: false,
-        errorCode: "DECRYPT_FAILED",
-        message:
-          "Dekripsi AES-256-GCM gagal memverifikasi keaslian ciphertext. Konten diblokir (Fail-Closed).",
-      };
-    }
+  try {
+    const plaintext = await decryptAES(rawPayload, rawIv, encKeyHex, aad);
+    const parsed = JSON.parse(plaintext) as CanonicalSoapPayload;
+    return {
+      ok: true,
+      hmacValid: true,
+      mode: "hkdf-aead",
+      data: parsed,
+    };
+  } catch {
+    return {
+      ok: false,
+      hmacValid: false,
+      errorCode: "DECRYPT_FAILED",
+      message:
+        "Tag autentikasi AES-256-GCM atau AAD konteks pasien tidak cocok. Konten rekam medis diblokir (Fail-Closed).",
+    };
   }
+}
+
+/**
+ * Enkripsi lampiran citra medis biner secara konsisten menggunakan HKDF-SHA256 (`patientId`),
+ * AES-256-GCM + AAD (`ATTACHMENT:{id}|PATIENT:{patientId}`), dan Web Crypto HMAC-SHA256.
+ */
+export async function encryptMedicalAttachment(
+  rawBytes: Uint8Array,
+  masterKeyHex: string,
+  ctx: AttachmentCryptoContext
+): Promise<EncryptedAttachmentBundle> {
+  if (!isValidMasterKeyHex(masterKeyHex)) {
+    throw new Error("Kunci enkripsi 256-bit pasien tidak valid untuk enkripsi lampiran.");
+  }
+
+  const aad = buildAttachmentAad(ctx);
+  const copy = new Uint8Array(rawBytes.byteLength);
+  copy.set(rawBytes);
+
+  const { ciphertextBuffer, ivHex, binaryHmac } = await encryptBinaryAttachment(
+    copy.buffer,
+    masterKeyHex,
+    aad,
+    ctx.patientId
+  );
 
   return {
-    ok: false,
-    hmacValid: false,
-    errorCode: "HMAC_MISMATCH",
-    message:
-      "PERINGATAN INTEGRITAS: Tanda tangan HMAC-SHA256 tidak cocok! Data diduga telah dimanipulasi atau rusak. Konten medis diblokir (Fail-Closed).",
+    encryptedBlobHex: bufToHex(ciphertextBuffer),
+    ivHex,
+    hmacDigest: binaryHmac,
+    aad,
   };
+}
+
+/**
+ * Verifikasi Web Crypto HMAC & dekripsi lampiran citra medis biner (Fail-Closed).
+ */
+export async function decryptMedicalAttachment(
+  attachment: { encryptedBlobHex: string; ivHex: string; hmacDigest: string },
+  masterKeyHex: string,
+  ctx: AttachmentCryptoContext
+): Promise<Uint8Array> {
+  if (!isValidMasterKeyHex(masterKeyHex)) {
+    throw new Error("Kunci enkripsi 256-bit pasien tidak valid (Fail-Closed).");
+  }
+
+  const ciphertextBytes = hexToBuf(attachment.encryptedBlobHex, {
+    minBytes: 16,
+    label: "Ciphertext Lampiran Medis",
+  });
+  const copy = new Uint8Array(ciphertextBytes.byteLength);
+  copy.set(ciphertextBytes);
+
+  const aad = buildAttachmentAad(ctx);
+  const plainBuf = await decryptBinaryAttachment(copy.buffer, attachment.ivHex, masterKeyHex, aad, {
+    expectedHmacHex: attachment.hmacDigest,
+    hkdfContextId: ctx.patientId,
+  });
+
+  return new Uint8Array(plainBuf);
 }

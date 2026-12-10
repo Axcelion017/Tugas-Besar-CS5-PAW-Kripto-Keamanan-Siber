@@ -1,28 +1,34 @@
-# Spesifikasi Komponen Kriptografi — JagaMedis (`v0.3.4`)
+# Spesifikasi Komponen Kriptografi — JagaMedis (`v0.3.6`)
 
-Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem **JagaMedis** (sebelumnya Resilio-Health) sesuai standar internasional (**NIST SP 800-38D, SP 800-57, SP 800-107, RFC 5869, RFC 2104, CWE-208**) dan regulasi nasional (**Permenkes RI No. 24/2022 & UU PDP No. 27/2022**).
+Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem **JagaMedis** (sebelumnya Resilio-Health) sesuai standar internasional (**NIST SP 800-38D, SP 800-57, SP 800-107, RFC 5869, RFC 2104, CWE-208**) dan regulasi nasional (**Permenkes RI No. 24/2022 & UU PDP No. 27/2022**), termasuk penguatan pasca-umpan balik Kriptografi Tugas 1 & Tugas 2.
 
 ---
 
 ## 1. Algoritma Terpilih & Standar Acuan
 
-1. **HKDF-SHA256 (Key Separation — RFC 5869 & NIST SP 800-57)**:
-   - **Modul Implementasi**: `lib/crypto/hkdf.ts` (`deriveSubKeysHKDF`) dipanggil secara terpusat di `features/medical-records/crypto-service.ts` dan `lib/crypto/aes.ts` (enkripsi citra biner).
-   - **Tujuan Keamanan**: Menurunkan dua sub-kunci independen (`encKeyHex` khusus AES-256-GCM dan `macKeyHex` khusus HMAC-SHA256) dari satu Master Key 256-bit pasien agar tidak terjadi *key reuse* lintas primitif.
+1. **Strict Hexadecimal Input Validation (`lib/crypto/hex.ts` — Fail-Closed)**:
+   - **Modul Implementasi**: `lib/crypto/hex.ts` (`isValidHex`, `assertValidHex`, `hexToBuf`, `bufToHex`) dengan barrel terpusat `lib/crypto/index.ts`.
+   - **Tujuan Keamanan**: Mencegah koersi diam-diam `parseInt(..., 16) -> NaN -> 0x00` pada kunci, IV, salt, ciphertext, atau digest. Setiap input wajib cocok dengan `^[0-9a-fA-F]+$`, berpanjang genap, tanpa whitespace/prefiks `0x`, dan memenuhi panjang byte eksak (32 byte untuk kunci/digest, 12 byte untuk IV, minimal 16 byte untuk ciphertext GCM).
 
-2. **AES-256-GCM + AAD Context Binding (AEAD — NIST SP 800-38D)**:
-   - **Modul Implementasi**: `lib/crypto/aes.ts` (`encryptAES`, `decryptAES`) & `features/medical-records/crypto-service.ts`.
+2. **HKDF-SHA256 Konsisten Tanpa Fallback Legacy (Key Separation — RFC 5869 & NIST SP 800-57)**:
+   - **Modul Implementasi**: `lib/crypto/hkdf.ts` (`deriveSubKeysHKDF`, `extractable: false`) dipanggil secara seragam di `features/medical-records/crypto-service.ts` (baik untuk SOAP maupun citra medis biner) dan opsional via `hkdfContextId` di `lib/crypto/aes.ts`.
+   - **Tujuan Keamanan**: Menurunkan dua sub-kunci independen (`encKeyHex` khusus `AES-256-GCM` dan `macKeyHex` khusus `HMAC-SHA256`) dari satu Master Key 256-bit pasien. Cabang fallback `legacy-aes` (penggunaan ulang master key mentah) telah **dihapus permanen** sehingga pemisahan kunci berlaku 100% konsisten.
+
+3. **AES-256-GCM + AAD Context Binding (AEAD — NIST SP 800-38D)**:
+   - **Modul Implementasi**: `lib/crypto/aes.ts` (`encryptAES`, `decryptAES`, `encryptBinaryAttachment`, `decryptBinaryAttachment`) & `features/medical-records/crypto-service.ts`.
    - **Tujuan Keamanan**: Kerahasiaan (*Confidentiality*) & keaslian konteks rekam medis klinis (SOAP, resep, surat sakit/rujukan, citra medis).
-   - **Panjang Kunci Simetris**: 256-bit (32 bytes / 64 karakter heksadesimal — diturunkan via HKDF).
-   - **Initialization Vector (IV)**: 96-bit (12 bytes / 24 karakter heksadesimal) acak unik per enkripsi via CSPRNG `crypto.getRandomValues()` (*No IV Reuse*; menolak IV statis).
-   - **Additional Authenticated Data (AAD)**: Mengikat konteks `PATIENT:{patientId}|RECORD:{recordId}|V:{version}` (atau `ATTACHMENT:{imgId}|PATIENT:{patientId}`) untuk mencegah pemindahan ciphertext lintas pasien (*record swapping*).
-   - **Tag Autentikasi Bawaan**: 128-bit Galois/Counter Mode tag.
+   - **Panjang Kunci Simetris**: 256-bit (32 bytes / 64 karakter hex strict — diturunkan via HKDF).
+   - **Initialization Vector (IV)**: 96-bit (12 bytes / 24 karakter hex strict) acak unik per enkripsi via CSPRNG `globalThis.crypto.getRandomValues()` (*No IV Reuse*).
+   - **Additional Authenticated Data (AAD)**:
+     - Rekam Medis SOAP: `PATIENT:{patientId}|RECORD:{recordId}|V:{version}` (`buildRecordAad`).
+     - Citra Medis Biner: `PATIENT:{patientId}|RECORD:{recordId}|IMG:{imageId}` (`buildAttachmentAad`).
+   - **Tag Autentikasi Bawaan**: 128-bit (16 byte) Galois/Counter Mode tag.
 
-3. **HMAC-SHA256 *Constant-Time* (RFC 2104 / NIST SP 800-107 / Anti-CWE-208)**:
-   - **Modul Implementasi**: `lib/crypto/hmac.ts` (`generateHMAC`, `verifyHMAC`).
+4. **HMAC-SHA256 *Constant-Time* via W3C Web Crypto API (RFC 2104 / NIST SP 800-107 / Anti-CWE-208)**:
+   - **Modul Implementasi**: `lib/crypto/hmac.ts` (`generateHMAC`, `generateHMACBytes`, `verifyHMAC`, `verifyHMACBytes`).
    - **Tujuan Keamanan**: Integritas data (*Integrity*) dan otentisitas (*Authenticity*) atas *ciphertext* dengan konstruksi *Encrypt-then-MAC*.
-   - **Verifikasi Waktu Konstan**: `verifyHMAC()` menggunakan `crypto.subtle.verify("HMAC", ...)` alih-alih operator `===` guna mencegah *timing side-channel attack* (**CWE-208**).
-   - **Panjang Digest**: 256-bit (32 bytes / 64 karakter heksadesimal; menolak hash kosong SHA-256).
+   - **Verifikasi Waktu Konstan**: Baik `verifyHMAC()` (string hex) maupun `verifyHMACBytes()` (biner `ArrayBuffer`/`Uint8Array` untuk citra medis) menggunakan `globalThis.crypto.subtle.verify("HMAC", ...)` alih-alih perbandingan string `===`, serta menolak digest/kunci tidak valid secara *Fail-Closed* (`false`).
+   - **Panjang Digest**: 256-bit (32 bytes / 64 karakter hex strict).
 
 ---
 
@@ -59,15 +65,18 @@ Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem *
 ```
 
 ### 2.2 Kunci Kriptografi & Parameter
-- **Kunci Simetris**: 256-bit Hex String unik per pasien (contoh: `a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90`).
-- **IV / Nonce**: 96-bit (12 bytes) CSPRNG Hex String (contoh: `1a2b3c4d5e6f7a8b9c0d1e2f`).
+- **Master Key Simetris**: 256-bit Hex String unik per pasien (64 karakter `[0-9a-fA-F]`; data sintetis pada seed).
+- **IV / Nonce**: 96-bit (12 bytes = 24 karakter `[0-9a-fA-F]`) CSPRNG unik per enkripsi.
+- **Tag GCM**: 128-bit (16 bytes) tertanam pada akhir ciphertext.
+- **HMAC Digest**: 256-bit (32 bytes = 64 karakter `[0-9a-fA-F]`).
 
-### 2.3 Keluaran Terenkripsi (Encrypted Record Payload)
+### 2.3 Keluaran Terenkripsi (`EncryptedRecordEnvelope`)
 ```typescript
-interface EncryptedPayload {
-  encryptedPayload: string; // Ciphertext hex string hasil AES-256-GCM
-  ivHex: string;            // 24 karakter hex IV acak
-  hmacDigest: string;       // 64 karakter hex digest HMAC-SHA256
+interface EncryptedRecordEnvelope {
+  encryptedPayload: string; // Ciphertext hex string hasil AES-256-GCM (min. 16 byte tag)
+  ivHex: string;            // 24 karakter hex IV acak (96-bit CSPRNG)
+  hmacDigest: string;       // 64 karakter hex digest HMAC-SHA256 (macKey HKDF)
+  aad: string;              // Konteks terikat: PATIENT:{id}|RECORD:{id}|V:{v}
 }
 ```
 
@@ -76,49 +85,53 @@ interface EncryptedPayload {
 ## 3. Diagram Alir Komponen Kriptografi (Encrypt-then-MAC + HKDF + AAD)
 
 ```text
-[Master Key 256-bit Pasien] ──▶ [HKDF-SHA256 (RFC 5869)] ──┬──▶ encKey (AES-256-GCM)
+[Master Key 256-bit Pasien] ──▶ [Strict Hex Check] ──▶ [HKDF-SHA256 (RFC 5869)]
+                                                           ├──▶ encKey (AES-256-GCM)
                                                            └──▶ macKey (HMAC-SHA256)
 
-[Plaintext JSON SOAP] ───┐
-[AAD: PATIENT|RECORD|V] ─┼──▶ [AES-256-GCM Encrypt] ──▶ [Ciphertext Hex]
-[CSPRNG 96-bit IV] ──────┘           │                         │
-                                     │                         ▼
-                                     │       [macKey] ──▶ [HMAC-SHA256 Sign] ──▶ [hmacDigest (64-hex)]
-                                     ▼                                                   │
-                           [Paket Rekam Medis Aman] ◀────────────────────────────────────┘
-                            { encryptedPayload, ivHex, hmacDigest }
+[Plaintext JSON SOAP / Biner] ┐
+[AAD: PATIENT|RECORD|V/IMG]  ─┼──▶ [AES-256-GCM Encrypt] ──▶ [Ciphertext + 128-bit Tag]
+[CSPRNG 96-bit IV] ───────────┘              │                          │
+                                             │                          ▼
+                                             │     [macKey] ──▶ [Web Crypto HMAC-SHA256] ──▶ [hmacDigest (64-hex)]
+                                             ▼                                                         │
+                                   [Paket Rekam Medis Aman] ◀──────────────────────────────────────────┘
+                                    { encryptedPayload, ivHex, hmacDigest }
 ```
 
 ### Prinsip Keamanan Fail-Closed Murni (`features/medical-records/crypto-service.ts`)
-1. Sebelum dekripsi dilakukan oleh peramban klien (`decryptMedicalRecordPayload`), `verifyHMAC()` menjalankan verifikasi *constant-time* (`crypto.subtle.verify`) atas `ciphertext` menggunakan `macKey` hasil derivasi HKDF.
-2. Jika ada perbedaan sekecil 1 bit (korupsi media, modifikasi DB, atau manipulasi AAD):
-   - Operasi langsung dibatalkan (**0 data fiktif/fallback ditampilkan**).
+1. Validasi strict heksadesimal dijalankan lebih dulu atas `masterKeyHex`, `ivHex`, `encryptedPayload`, dan `hmacDigest`.
+2. Sebelum dekripsi dijalankan oleh `decryptMedicalRecordPayload` maupun `decryptMedicalAttachment`, `verifyHMAC()` / `verifyHMACBytes()` memanggil `crypto.subtle.verify("HMAC", ...)` menggunakan `macKey` hasil derivasi HKDF.
+3. Jika ada kesalahan heksadesimal, modifikasi 1 bit, kunci salah, penggunaan kunci mentah tanpa HKDF, atau manipulasi AAD:
+   - Operasi langsung dibatalkan (**0 data fallback / 0 cabang `legacy-aes`**).
    - UI memunculkan peringatan *Integrity Breach / Tamper Detected* dan mencatat peristiwa `HMAC_MISMATCH` ber-severity **`CRITICAL`** ke `security_audit_logs` (SIEM).
-3. Saat sinkronisasi luring (`POST /api/sync/outbox`), server juga memvalidasi format hex ciphertext, IV 24-hex non-statis, dan HMAC 64-hex sebelum menulis ke PostgreSQL.
+4. Saat sinkronisasi luring (`POST /api/v1/sync/outbox` & alias `POST /api/sync/outbox`), server juga memvalidasi format hex ketat, IV 24-hex non-statis, dan HMAC 64-hex sebelum menulis ke PostgreSQL.
 
 ---
 
-## 4. Kasus Uji Kriptografi Otomatis (Vitest — 15 Uji Kripto & Integrasi)
+## 4. Kasus Uji Kriptografi Otomatis (`tests/crypto.test.ts` — 11 Skenario)
 
-Pengujian otomatis dijalankan pada `tests/crypto.test.ts` (**8/8 lulus**) dan `tests/phase1-security-crypto.test.ts` (**7/7 lulus**) menggunakan runtime native Web Crypto API:
+Pengujian unit kriptografi dijalankan murni menggunakan runtime native W3C Web Crypto API melalui `npx vitest run tests/crypto.test.ts` (**11/11 skenario lulus**; ditambah `tests/phase1-security-crypto.test.ts` untuk integrasi PostgreSQL):
 
-| ID Uji | Kasus Uji | Kategori | Ekspektasi | Hasil Verifikasi |
-| :--- | :--- | :--- | :--- | :---: |
-| **UJI-01** | Enkripsi & dekripsi AES-256-GCM dengan kunci sah | Positif | Plaintext hasil dekripsi identik 100% dengan masukan awal | **PASSED** |
-| **UJI-02** | Validasi integritas HMAC-SHA256 *constant-time* data utuh | Positif | `verifyHMAC()` mengembalikan nilai `true` | **PASSED** |
-| **UJI-03** | Deteksi pemalsuan data (manipulasi 1 bit ciphertext) | Negatif | `verifyHMAC()` mengembalikan nilai `false` (*Tamper Detected*) | **PASSED** |
-| **UJI-04** | Dekripsi dengan IV korup / salah | Batas | Sistem menolak dekripsi secara aman (*Fail-Closed*) | **PASSED** |
-| **UJI-05** | Pengikatan konteks AAD (*Record Swapping Defense*) | Negatif | Dekripsi dengan AAD pasien/versi berbeda wajib gagal | **PASSED** |
-| **UJI-06** | Pemisahan sub-kunci HKDF-SHA256 (RFC 5869) | Positif | `encKeyHex !== macKeyHex` & deterministik per pasien | **PASSED** |
-| **UJI-07** | Enkripsi/dekripsi citra biner AES-GCM + HKDF HMAC | Positif/Negatif | Biner Rontgen/USG utuh kembali & menolak tamper 1 byte | **PASSED** |
-| **UJI-08** | Alur RME End-to-End *Fail-Closed* (`phase1-security-crypto.test.ts`) | Integrasi | Payload DB bukan Base64/Hex plaintext, IV selalu unik, tamper memicu blokir | **PASSED** |
+| ID Uji | Kasus Uji | Kategori | Ekspektasi |
+| :--- | :--- | :--- | :--- |
+| **UJI-01** | Enkripsi & dekripsi AES-256-GCM dengan kunci sah | Positif | Plaintext hasil dekripsi identik 100% dengan masukan awal |
+| **UJI-02** | Validasi integritas HMAC-SHA256 *constant-time* data utuh | Positif | `verifyHMAC()` mengembalikan `true` |
+| **UJI-03** | Deteksi pemalsuan data (manipulasi 1 karakter/bit ciphertext) | Negatif | `verifyHMAC()` mengembalikan `false` (*Tamper Detected*) |
+| **UJI-04** | Dekripsi dengan IV korup / salah | Batas | Sistem menolak dekripsi secara aman (*Fail-Closed*) |
+| **UJI-05** | Dekripsi dengan kunci salah | Negatif | Sistem menolak dekripsi secara aman (*Fail-Closed*) |
+| **UJI-06** | Pengikatan konteks AAD (*Record Swapping Defense*) | Negatif | Dekripsi dengan AAD pasien/versi berbeda wajib gagal |
+| **UJI-07** | Pemisahan sub-kunci HKDF-SHA256 (RFC 5869) | Positif | `encKeyHex !== macKeyHex` & deterministik per konteks pasien |
+| **UJI-08** | Enkripsi/dekripsi citra biner AES-GCM + HKDF + Web Crypto HMAC | Positif/Negatif | Biner Rontgen/USG utuh kembali & menolak tamper 1 byte |
+| **UJI-09** | Validasi input heksadesimal ketat (*Fail-Closed*) | Negatif/Batas | Menolak non-hex (`zzzz`), prefiks `0x`, whitespace, panjang ganjil, dan panjang byte salah pada AES/HMAC/HKDF |
+| **UJI-10** | Verifikasi HMAC memanggil `crypto.subtle.verify("HMAC", ...)` | Keamanan | Terbukti via spy menggunakan primitif Web Crypto constant-time (bukan `===`) |
+| **UJI-11** | Pemisahan kunci konsisten tanpa fallback `legacy-aes` | Negatif/Keamanan | Ciphertext/HMAC yang dienkripsi memakai master key mentah ditolak `decryptMedicalRecordPayload()` |
 
 ---
 
-## 5. Enkripsi Citra Medis Biner (IndexedDB Blob Engine + `/api/attachments`)
+## 5. Enkripsi Citra Medis Biner (`encryptMedicalAttachment` + `/api/v1/medical-records/[id]/attachments`)
 
-Untuk mendukung lampiran gambar klinis berukuran besar (Foto Rontgen, USG, hasil scan laboratorium, dan grafik EKG):
-1. File gambar dikonversi menjadi biner `ArrayBuffer`/`Blob` di memori peramban.
-2. Sub-kunci terpisah diturunkan via `deriveSubKeysHKDF` (`encKey` untuk AES-GCM dan `macKey` untuk HMAC — patuh NIST SP 800-57).
-3. File biner dienkripsi menggunakan `encryptBinaryAttachment` (`AES-256-GCM` + 96-bit CSPRNG IV) dan ditandatangani HMAC-SHA256.
-4. Saat *offline*, berkas terenkripsi disimpan pada store `offline_media_blobs` di **IndexedDB (`resilio_offline_db`)**; saat *online*, diunggah/diunduh melalui `GET/POST /api/attachments` dengan proteksi Anti-BOLA `403`.
+1. File gambar klinis (Foto Rontgen, USG, Lab, EKG) dikonversi ke biner `ArrayBuffer`/`Uint8Array`.
+2. `encryptMedicalAttachment()` menurunkan sub-kunci terpisah via `deriveSubKeysHKDF` (`encKey` AES-GCM & `macKey` HMAC-SHA256) dan membangun AAD citra (`PATIENT:{patientId}|RECORD:{recordId}|IMG:{imageId}`).
+3. File biner dienkripsi dengan `AES-256-GCM` + 96-bit CSPRNG IV dan ditandatangani via `generateHMACBytes` (`crypto.subtle.sign`).
+4. Saat *offline*, berkas terenkripsi disimpan pada `offline_media_blobs` di **IndexedDB (`resilio_offline_db`)**; saat *online*, diunggah/diunduh melalui `GET/POST /api/v1/medical-records/[id]/attachments` & `GET /api/v1/attachments/[id]` (beserta alias kompatibilitas `/api/attachments`) dengan proteksi Anti-BOLA `403`.

@@ -136,7 +136,10 @@ export default function RegisterNakesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-10 px-4 font-sans text-slate-800 antialiased flex items-center justify-center">
+    <main
+      id="main-content"
+      className="min-h-screen bg-[#F8FAFC] py-10 px-4 font-sans text-slate-800 antialiased flex items-center justify-center"
+    >
       <div className="max-w-2xl w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-6 sm:p-8 space-y-6">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -426,6 +429,6 @@ export default function RegisterNakesPage() {
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

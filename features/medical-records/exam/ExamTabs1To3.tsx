@@ -40,38 +40,12 @@ export interface ExamTabs1To3Props {
 
 export function ExamTabs1To3(props: ExamTabs1To3Props) {
   const {
-    activeTab,
-    appointment,
-    patient,
-    patientAllergies,
-    subjective,
-    setSubjective,
-    gcsEye,
-    setGcsEye,
-    gcsVerbal,
-    setGcsVerbal,
-    gcsMotor,
-    setGcsMotor,
-    systolic,
-    setSystolic,
-    diastolic,
-    setDiastolic,
-    heartRate,
-    setHeartRate,
-    temperature,
-    setTemperature,
-    spo2,
-    setSpo2,
-    icd10,
-    setIcd10,
-    attachedImages,
-    selectedImageType,
-    setSelectedImageType,
-    imageTitle,
-    setImageTitle,
-    onAddSampleImage,
-    validationErrors,
-    clearFieldError,
+    activeTab, appointment, patient, patientAllergies, subjective, setSubjective,
+    gcsEye, setGcsEye, gcsVerbal, setGcsVerbal, gcsMotor, setGcsMotor,
+    systolic, setSystolic, diastolic, setDiastolic, heartRate, setHeartRate,
+    temperature, setTemperature, spo2, setSpo2, icd10, setIcd10,
+    attachedImages, selectedImageType, setSelectedImageType, imageTitle, setImageTitle,
+    onAddSampleImage, validationErrors, clearFieldError,
   } = props;
 
   if (activeTab === 1) {
@@ -302,10 +276,9 @@ export function ExamTabs1To3(props: ExamTabs1To3Props) {
 
           <div className="flex flex-col sm:flex-row gap-2">
             <select
+              aria-label="Tipe citra medis penunjang"
               value={selectedImageType}
-              onChange={(e) =>
-                setSelectedImageType(e.target.value as "RONTGEN" | "USG" | "LAB" | "EKG")
-              }
+              onChange={(e) => setSelectedImageType(e.target.value as "RONTGEN" | "USG" | "LAB" | "EKG")}
               className="px-3 py-2 border rounded-xl text-xs bg-white font-semibold"
             >
               <option value="RONTGEN">Foto Rontgen (X-Ray)</option>
@@ -315,6 +288,7 @@ export function ExamTabs1To3(props: ExamTabs1To3Props) {
             </select>
             <input
               type="text"
+              aria-label="Keterangan berkas citra medis"
               value={imageTitle}
               onChange={(e) => setImageTitle(e.target.value)}
               placeholder="Keterangan berkas (cth: Rontgen Thorax PA)"
@@ -332,16 +306,11 @@ export function ExamTabs1To3(props: ExamTabs1To3Props) {
           {attachedImages.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
               {attachedImages.map((img) => (
-                <div
-                  key={img.id}
-                  className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between text-xs"
-                >
+                <div key={img.id} className="p-3 bg-white rounded-xl border border-slate-200 flex items-center justify-between text-xs">
                   <div>
                     <span className="text-[10px] font-black uppercase text-blue-700">{img.type}</span>
                     <p className="font-bold text-slate-800">{img.title}</p>
-                    <p className="text-[10px] text-emerald-700 font-mono truncate max-w-xs">
-                      HMAC: {img.hmacDigest.slice(0, 16)}...
-                    </p>
+                    <p className="text-[10px] text-emerald-700 font-mono truncate max-w-xs">HMAC: {img.hmacDigest.slice(0, 16)}...</p>
                   </div>
                   <span className="text-[10px] text-slate-500 font-mono">{img.timestamp}</span>
                 </div>

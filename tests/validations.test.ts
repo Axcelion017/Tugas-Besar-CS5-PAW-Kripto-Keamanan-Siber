@@ -2,7 +2,13 @@ import { describe, test, expect } from "vitest";
 import { PemeriksaanKlinisSchema } from "../lib/validations/clinical";
 import { LoginSchema, RegisterPasienSchema, RegisterNakesSchema } from "../lib/validations/auth";
 import { TriaseSchema, WalkInAdmisiSchema, AssignDpjpSchema } from "../lib/validations/triage";
-import { BookingSchema, TroubleTicketSchema } from "../lib/validations/patient";
+import {
+  BookingSchema,
+  RescheduleAppointmentSchema,
+  TroubleTicketSchema,
+  getTodayWibIso,
+} from "../lib/validations/patient";
+import { UpdateAppointmentApiSchema } from "../lib/validations/api-v1";
 
 describe("Resilio-Health Zod Validation Schemas Tests", () => {
   describe("PemeriksaanKlinisSchema (SOAP Klinis & Medikolegal)", () => {
@@ -184,6 +190,70 @@ describe("Resilio-Health Zod Validation Schemas Tests", () => {
         deskripsi: "Riwayat obat yang tampil berbeda dengan cetakan fisik dari RS.",
       });
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe("RescheduleAppointmentSchema & UpdateAppointmentApiSchema (Feedback PAW Tugas 2)", () => {
+    const todayWib = getTodayWibIso();
+
+    test("1. Positif: Perubahan jadwal tanggal hari ini/mendatang & jam praktik sah diterima", () => {
+      const serverRes = RescheduleAppointmentSchema.safeParse({
+        appointmentId: "APT-2026-001",
+        tanggal: todayWib,
+        jam: "09:00 WIB",
+      });
+      expect(serverRes.success).toBe(true);
+
+      const apiRes = UpdateAppointmentApiSchema.safeParse({
+        tanggal: "2027-01-15",
+        jam: "13:30",
+      });
+      expect(apiRes.success).toBe(true);
+    });
+
+    test("2. Negatif: Tanggal kalender mustahil (2026-02-30) ditolak di server", () => {
+      const res = RescheduleAppointmentSchema.safeParse({
+        appointmentId: "APT-2026-001",
+        tanggal: "2026-02-30",
+        jam: "09:00 WIB",
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(res.error.issues[0]?.path).toContain("tanggal");
+      }
+    });
+
+    test("3. Negatif: Tanggal perubahan jadwal di masa lalu ditolak di server", () => {
+      const res = RescheduleAppointmentSchema.safeParse({
+        appointmentId: "APT-2026-001",
+        tanggal: "2026-01-01",
+        jam: "09:00 WIB",
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) {
+        expect(res.error.issues[0]?.path).toContain("tanggal");
+        expect(res.error.issues[0]?.message).toContain("masa lalu");
+      }
+    });
+
+    test("4. Negatif: Format jam tidak valid atau di luar jam praktik (03:00 WIB / 25:99) ditolak", () => {
+      const badFormat = RescheduleAppointmentSchema.safeParse({
+        appointmentId: "APT-2026-001",
+        tanggal: todayWib,
+        jam: "25:99 WIB",
+      });
+      expect(badFormat.success).toBe(false);
+      if (!badFormat.success) {
+        expect(badFormat.error.issues[0]?.path).toContain("jam");
+      }
+
+      const outsideHours = UpdateAppointmentApiSchema.safeParse({
+        jam: "03:00 WIB",
+      });
+      expect(outsideHours.success).toBe(false);
+      if (!outsideHours.success) {
+        expect(outsideHours.error.issues[0]?.path).toContain("jam");
+      }
     });
   });
 });

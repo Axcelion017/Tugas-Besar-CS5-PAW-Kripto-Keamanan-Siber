@@ -1,26 +1,21 @@
-function hexToBuf(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < hex.length; i += 2) {
-    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
-  }
-  return bytes;
-}
+// lib/crypto/hmac.ts
+// Implementasi HMAC-SHA256 berbasis W3C Web Crypto API (RFC 2104 / NIST SP 800-107).
+// Seluruh verifikasi integritas menggunakan crypto.subtle.verify("HMAC", ...) (constant-time)
+// dengan validasi input heksadesimal ketat tanpa koersi NaN.
 
-function bufToHex(buf: ArrayBuffer): string {
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
+import { bufToHex, hexToBuf, isValidHex } from "./hex";
 
-function isValidHex(value: string, expectedLength?: number): boolean {
-  if (!value || value.length % 2 !== 0) return false;
-  if (expectedLength !== undefined && value.length !== expectedLength) return false;
-  return /^[0-9a-fA-F]+$/.test(value);
-}
+const HMAC_KEY_BYTES = 32; // 256-bit key (64 karakter hex)
+const HMAC_DIGEST_HEX_LENGTH = 64; // SHA-256 = 32 bytes = 64 karakter hex
 
-export async function generateHMAC(message: string, keyHex: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const rawKey = hexToBuf(keyHex);
+/**
+ * Menghasilkan digest HMAC-SHA256 atas data biner menggunakan kunci 256-bit (64 karakter hex).
+ */
+export async function generateHMACBytes(data: BufferSource, keyHex: string): Promise<string> {
+  const rawKey = hexToBuf(keyHex, {
+    exactBytes: HMAC_KEY_BYTES,
+    label: "Kunci HMAC-SHA256",
+  });
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -30,36 +25,47 @@ export async function generateHMAC(message: string, keyHex: string): Promise<str
     ["sign"]
   );
 
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    cryptoKey,
-    encoder.encode(message) as BufferSource
-  );
-
+  const signature = await crypto.subtle.sign("HMAC", cryptoKey, data);
   return bufToHex(signature);
 }
 
 /**
- * Verifikasi integritas HMAC-SHA256 secara constant-time menggunakan W3C Web Crypto API
- * `crypto.subtle.verify("HMAC", ...)` untuk mencegah Timing Attack (CWE-208 / NIST SP 800-107).
+ * Menghasilkan digest HMAC-SHA256 atas pesan teks UTF-8 menggunakan kunci 256-bit (64 karakter hex).
  */
-export async function verifyHMAC(
-  message: string,
+export async function generateHMAC(message: string, keyHex: string): Promise<string> {
+  if (typeof message !== "string") {
+    throw new Error("Pesan masukan untuk HMAC-SHA256 harus berupa string.");
+  }
+  const encoder = new TextEncoder();
+  return generateHMACBytes(encoder.encode(message) as BufferSource, keyHex);
+}
+
+/**
+ * Verifikasi integritas HMAC-SHA256 data biner secara constant-time menggunakan W3C Web Crypto API
+ * `crypto.subtle.verify("HMAC", ...)` untuk mencegah Timing Attack (CWE-208 / NIST SP 800-107).
+ * Validasi heksadesimal ketat: menolak non-hex, spasi, 0x, atau panjang tidak tepat 64 hex.
+ */
+export async function verifyHMACBytes(
+  data: BufferSource,
   expectedHmacHex: string,
   keyHex: string
 ): Promise<boolean> {
-  const cleanExpected = (expectedHmacHex || "").trim();
-  const cleanKey = (keyHex || "").trim();
-
-  // HMAC-SHA256 wajib tepat 32 byte (64 karakter hex)
-  if (!isValidHex(cleanExpected, 64) || !isValidHex(cleanKey)) {
+  if (
+    !isValidHex(expectedHmacHex, HMAC_DIGEST_HEX_LENGTH) ||
+    !isValidHex(keyHex, HMAC_KEY_BYTES * 2)
+  ) {
     return false;
   }
 
   try {
-    const encoder = new TextEncoder();
-    const rawKey = hexToBuf(cleanKey);
-    const expectedSig = hexToBuf(cleanExpected);
+    const rawKey = hexToBuf(keyHex, {
+      exactBytes: HMAC_KEY_BYTES,
+      label: "Kunci HMAC-SHA256",
+    });
+    const expectedSig = hexToBuf(expectedHmacHex, {
+      exactBytes: 32,
+      label: "Digest HMAC-SHA256",
+    });
 
     const cryptoKey = await crypto.subtle.importKey(
       "raw",
@@ -73,11 +79,26 @@ export async function verifyHMAC(
       "HMAC",
       cryptoKey,
       expectedSig as BufferSource,
-      encoder.encode(message) as BufferSource
+      data
     );
   } catch {
     return false;
   }
+}
+
+/**
+ * Verifikasi integritas HMAC-SHA256 pesan teks UTF-8 secara constant-time melalui Web Crypto API.
+ */
+export async function verifyHMAC(
+  message: string,
+  expectedHmacHex: string,
+  keyHex: string
+): Promise<boolean> {
+  if (typeof message !== "string") {
+    return false;
+  }
+  const encoder = new TextEncoder();
+  return verifyHMACBytes(encoder.encode(message) as BufferSource, expectedHmacHex, keyHex);
 }
 
 export const createHMAC = generateHMAC;

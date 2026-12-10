@@ -3,6 +3,7 @@ export {
   loginServerAction,
   logoutServerAction,
   getServerSessionData,
+  demoLoginByRoleServerAction,
 } from "@/features/auth/session-actions";
 
 export {

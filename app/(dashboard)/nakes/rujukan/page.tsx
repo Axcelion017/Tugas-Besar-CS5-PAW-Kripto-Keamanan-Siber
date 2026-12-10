@@ -1,15 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { getUserSession, UserSession } from "@/lib/auth/auth";
-import {
-  MOCK_ACCESS_GRANTS,
-  getStorageData,
-  setStorageData,
-  AccessGrant,
-} from "@/lib/db/mockData";
 import { getDoctorPatientListServerAction } from "@/lib/actions/clinical";
 import { getFaskesListServerAction } from "@/lib/actions/faskes";
+import {
+  getReferralsServerAction,
+  createReferralServerAction,
+  type SerializedReferral,
+} from "@/lib/actions/referral";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 
@@ -33,9 +32,9 @@ interface FaskesOption {
 }
 
 const URGENCY_OPTIONS = [
-  { id: "Rutin (7 Hari)", label: "Rutin (7 Hari)", desc: "Evaluasi terjadwal poli tujuan" },
-  { id: "Mendesak (24 Jam)", label: "Mendesak (24 Jam)", desc: "Perlu peninjauan spesialis segera" },
-  { id: "Gawat Darurat (IGD)", label: "Gawat Darurat (IGD)", desc: "Transfer segera dengan pendampingan" },
+  { id: "RUTIN", label: "Rutin (7 Hari)", desc: "Evaluasi terjadwal poli tujuan" },
+  { id: "MENDESAK", label: "Mendesak (24 Jam)", desc: "Perlu peninjauan spesialis segera" },
+  { id: "GAWAT_DARURAT", label: "Gawat Darurat (IGD)", desc: "Transfer segera dengan pendampingan" },
 ] as const;
 
 const PRIORITY_RANK: Record<"MERAH" | "KUNING" | "HIJAU", number> = {
@@ -44,22 +43,19 @@ const PRIORITY_RANK: Record<"MERAH" | "KUNING" | "HIJAU", number> = {
   HIJAU: 2,
 };
 
-function generateReferralGrantId(prefix: string) {
-  return `${prefix}-${Date.now().toString().slice(-4)}`;
-}
-
 export default function NakesRujukanPage() {
   const [session, setSession] = useState<UserSession | null>(null);
   const [patients, setPatients] = useState<HandledPatientOption[]>([]);
   const [faskesList, setFaskesList] = useState<FaskesOption[]>([]);
-  const [issuedReferrals, setIssuedReferrals] = useState<AccessGrant[]>([]);
+  const [issuedReferrals, setIssuedReferrals] = useState<SerializedReferral[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [patientQuery, setPatientQuery] = useState("");
   const [scopeFilter, setScopeFilter] = useState<"ALL_HANDLED" | "IN_QUEUE">("ALL_HANDLED");
   const [pasienId, setPasienId] = useState("");
   const [faskesTujuanId, setFaskesTujuanId] = useState("");
-  const [urgensi, setUrgensi] = useState<string>(URGENCY_OPTIONS[1].id);
+  const [urgensi, setUrgensi] = useState<"RUTIN" | "MENDESAK" | "GAWAT_DARURAT">("MENDESAK");
   const [spesialisasiTujuan, setSpesialisasiTujuan] = useState("Spesialis Kardiologi");
   const [alasanRujukan, setAlasanRujukan] = useState(
     "Hipertensi refrakter dengan dugaan komplikasi kardiomegali, memerlukan evaluasi echocardiography lanjutan."
@@ -67,68 +63,65 @@ export default function NakesRujukanPage() {
   const [notif, setNotif] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function loadOptions() {
-      setIsLoading(true);
-      const s = getUserSession();
-      if (active && s) setSession(s);
+  const loadAll = useCallback(async () => {
+    setIsLoading(true);
+    const s = getUserSession();
+    if (s) setSession(s);
 
-      try {
-        const [patientsRes, faskesRes] = await Promise.all([
-          getDoctorPatientListServerAction(),
-          getFaskesListServerAction(),
-        ]);
+    try {
+      const [patientsRes, faskesRes, refRes] = await Promise.all([
+        getDoctorPatientListServerAction(),
+        getFaskesListServerAction(),
+        getReferralsServerAction("outgoing"),
+      ]);
 
-        if (active && patientsRes.success) {
-          // Hanya tampilkan pasien yang sedang ditangani DPJP (antrean aktif atau consent aktif)
-          const handled = patientsRes.patients
-            .filter((p) => p.hasAccessGrant || p.queueStatus === "IN_QUEUE")
-            .map((p) => ({
-              id: p.id,
-              name: p.name,
-              nik: p.nik,
-              mrn: p.mrn,
-              allergies: p.allergies || [],
-              latestDiagnosis: p.latestDiagnosis,
-              queueStatus: p.queueStatus,
-              hasAccessGrant: p.hasAccessGrant,
-              triaseLevel: (p.triaseLevel || "HIJAU") as "MERAH" | "KUNING" | "HIJAU",
-            }))
-            .sort((a, b) => {
-              if (a.queueStatus !== b.queueStatus) {
-                return a.queueStatus === "IN_QUEUE" ? -1 : 1;
-              }
-              return PRIORITY_RANK[a.triaseLevel] - PRIORITY_RANK[b.triaseLevel];
-            });
+      if (patientsRes.success) {
+        const handled = patientsRes.patients
+          .filter((p) => p.hasAccessGrant || p.queueStatus === "IN_QUEUE")
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            nik: p.nik,
+            mrn: p.mrn,
+            allergies: p.allergies || [],
+            latestDiagnosis: p.latestDiagnosis,
+            queueStatus: p.queueStatus,
+            hasAccessGrant: p.hasAccessGrant,
+            triaseLevel: (p.triaseLevel || "HIJAU") as "MERAH" | "KUNING" | "HIJAU",
+          }))
+          .sort((a, b) => {
+            if (a.queueStatus !== b.queueStatus) {
+              return a.queueStatus === "IN_QUEUE" ? -1 : 1;
+            }
+            return PRIORITY_RANK[a.triaseLevel] - PRIORITY_RANK[b.triaseLevel];
+          });
 
-          setPatients(handled);
-          if (handled.length > 0) setPasienId(handled[0].id);
-        }
-
-        if (active && faskesRes.success && Array.isArray(faskesRes.data)) {
-          const fOpts = (faskesRes.data as unknown as FaskesOption[]).filter(
-            (f) => f.status !== "QUARANTINED"
-          );
-          setFaskesList(fOpts);
-          if (fOpts.length > 0) setFaskesTujuanId(fOpts[0].id);
-        }
-      } catch (err) {
-        console.warn("Gagal memuat opsi pasien/faskes rujukan:", err);
+        setPatients(handled);
+        if (handled.length > 0) setPasienId((prev) => prev || handled[0].id);
       }
 
-      if (active) {
-        const storedGrants = getStorageData<AccessGrant[]>("resilio_access_grants", MOCK_ACCESS_GRANTS);
-        setIssuedReferrals(storedGrants.filter((g) => g.scope.startsWith("Surat Rujukan")));
-        setIsLoading(false);
+      if (faskesRes.success && Array.isArray(faskesRes.data)) {
+        const myFaskesId = s?.faskesId || "FAS-01";
+        const fOpts = (faskesRes.data as unknown as FaskesOption[]).filter(
+          (f) => f.status !== "QUARANTINED" && f.id !== myFaskesId
+        );
+        setFaskesList(fOpts);
+        if (fOpts.length > 0) setFaskesTujuanId((prev) => prev || fOpts[0].id);
       }
+
+      if (refRes.success) {
+        setIssuedReferrals(refRes.data);
+      }
+    } catch (err) {
+      console.warn("Gagal memuat opsi pasien/faskes/rujukan:", err);
+    } finally {
+      setIsLoading(false);
     }
-
-    void loadOptions();
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
   const visiblePatients = patients.filter((p) => {
     if (scopeFilter === "IN_QUEUE" && p.queueStatus !== "IN_QUEUE") return false;
@@ -146,7 +139,7 @@ export default function NakesRujukanPage() {
   const targetFaskes = faskesList.find((f) => f.id === faskesTujuanId) || null;
   const queuedCount = patients.filter((p) => p.queueStatus === "IN_QUEUE").length;
 
-  const handleBuatRujukan = (e: React.FormEvent) => {
+  const handleBuatRujukan = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     if (!session) return;
@@ -155,33 +148,32 @@ export default function NakesRujukanPage() {
       setErrorMsg("Silakan pilih salah satu pasien yang sedang Anda tangani pada panel sebelah kiri.");
       return;
     }
-
     if (!targetFaskes) {
       setErrorMsg("Fasilitas Kesehatan tujuan tidak ditemukan atau sedang dikarantina.");
       return;
     }
 
-    const allGrants = getStorageData<AccessGrant[]>("resilio_access_grants", MOCK_ACCESS_GRANTS);
-    const newGrant: AccessGrant = {
-      id: generateReferralGrantId("GRANT-REF"),
-      pasienId: targetPatient.id,
-      pasienNama: targetPatient.name,
-      entityId: targetFaskes.id,
-      entityNama: targetFaskes.nama,
-      entityType: "FASKES",
-      scope: `Surat Rujukan Medis [${urgensi}]: ${spesialisasiTujuan} — ${alasanRujukan}`,
-      validUntil: "30 Hari Kedepan",
-      isRevoked: false,
-      createdAt: new Date().toLocaleString("id-ID"),
-    };
+    setIsSubmitting(true);
+    try {
+      const res = await createReferralServerAction({
+        patientId: targetPatient.id,
+        targetFaskesId: targetFaskes.id,
+        targetSpecialty: spesialisasiTujuan,
+        urgency: urgensi,
+        clinicalSummary: alasanRujukan,
+        validDays: 30,
+      });
 
-    const updated = [newGrant, ...allGrants];
-    setStorageData("resilio_access_grants", updated);
-    setIssuedReferrals(updated.filter((g) => g.scope.startsWith("Surat Rujukan")));
+      if (!res.success) {
+        setErrorMsg(res.message || "Gagal menerbitkan surat rujukan digital.");
+        return;
+      }
 
-    setNotif(
-      `Surat Rujukan Digital (${urgensi}) untuk ${targetPatient.name} berhasil diterbitkan ke ${targetFaskes.nama}.`
-    );
+      setNotif(res.message || `Surat Rujukan Digital untuk ${targetPatient.name} berhasil diterbitkan.`);
+      await loadAll();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -197,7 +189,7 @@ export default function NakesRujukanPage() {
           Penerbitan Surat Rujukan Digital Lintas Faskes
         </h1>
         <p className="text-xs text-slate-600 font-medium mt-0.5">
-          Pilih pasien yang sedang Anda tangani pada panel kiri untuk menerbitkan rujukan beserta tiket izin akses sementara. Faskes berstatus karantina otomatis dikecualikan.
+          Pilih pasien yang sedang Anda tangani pada panel kiri untuk menerbitkan rujukan persisten ke PostgreSQL beserta izin akses sementara. Faskes berstatus karantina otomatis dikecualikan.
         </p>
       </div>
 
@@ -207,9 +199,7 @@ export default function NakesRujukanPage() {
         </div>
       )}
 
-      {/* Master-Detail 12-Grid: Panel Kiri Pilih Pasien Sedang Ditangani | Panel Kanan Form Rujukan */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Kolom Kiri (5): Daftar Kartu Pasien Sedang Ditangani */}
         <section
           aria-label="Daftar pasien yang sedang ditangani"
           className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden"
@@ -290,18 +280,14 @@ export default function NakesRujukanPage() {
                     onClick={() => setPasienId(p.id)}
                     aria-pressed={isSelected}
                     className={`w-full p-4 text-left transition cursor-pointer border-l-4 space-y-1.5 ${
-                      isSelected
-                        ? "bg-emerald-50/70 border-emerald-600"
-                        : "border-transparent hover:bg-slate-50"
+                      isSelected ? "bg-emerald-50/70 border-emerald-600" : "border-transparent hover:bg-slate-50"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div
                           className={`w-8 h-8 rounded-xl flex items-center justify-center font-black text-xs shrink-0 ${
-                            isSelected
-                              ? "bg-emerald-600 text-white"
-                              : "bg-slate-100 text-slate-700"
+                            isSelected ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
                           }`}
                         >
                           {p.name.charAt(0)}
@@ -319,27 +305,7 @@ export default function NakesRujukanPage() {
                         {p.triaseLevel === "MERAH" ? "P1 MERAH" : p.triaseLevel === "KUNING" ? "P2 KUNING" : "P3 HIJAU"}
                       </span>
                     </div>
-
-                    <p className="text-xs text-slate-600 line-clamp-1 pl-10">
-                      {p.latestDiagnosis}
-                    </p>
-
-                    <div className="flex items-center gap-2 pl-10">
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                          p.queueStatus === "IN_QUEUE"
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {p.queueStatus === "IN_QUEUE" ? "Sedang Dalam Antrean" : "Consent Aktif DPJP"}
-                      </span>
-                      {p.allergies.length > 0 && (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-50 text-red-700 border border-red-200">
-                          Alergi: {p.allergies[0]}
-                        </span>
-                      )}
-                    </div>
+                    <p className="text-xs text-slate-600 line-clamp-1 pl-10">{p.latestDiagnosis}</p>
                   </button>
                 );
               })
@@ -347,57 +313,15 @@ export default function NakesRujukanPage() {
           </div>
         </section>
 
-        {/* Kolom Kanan (7): Formulir & Pratinjau Penerbitan Surat Rujukan */}
         <section className="lg:col-span-7 bg-white p-6 md:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-base font-black text-slate-900">
               Formulir Surat Rujukan Faskes Lanjutan
             </h2>
-            <span className="text-[11px] font-mono font-bold text-slate-500">
-              Masa Izin: 30 Hari
-            </span>
+            <span className="text-[11px] font-mono font-bold text-slate-500">Masa Izin: 30 Hari</span>
           </div>
 
-          {/* Strip Konteks Pasien Terpilih (NISTIR 7804) */}
-          {targetPatient ? (
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-0.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                  Pasien Terpilih untuk Dirujuk
-                </span>
-                <p className="text-sm font-black text-slate-900">
-                  {targetPatient.name}{" "}
-                  <span className="font-mono text-xs font-semibold text-slate-500">
-                    ({targetPatient.mrn})
-                  </span>
-                </p>
-                <p className="text-xs text-slate-600">{targetPatient.latestDiagnosis}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {targetPatient.allergies.length > 0 ? (
-                  targetPatient.allergies.map((al) => (
-                    <span
-                      key={al}
-                      className="px-2.5 py-1 rounded-full bg-red-100 text-red-800 border border-red-300 text-[10px] font-black uppercase"
-                    >
-                      Alergi: {al}
-                    </span>
-                  ))
-                ) : (
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                    Tanpa Alergi Tercatat
-                  </span>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
-              Pilih pasien yang sedang ditangani pada panel kiri untuk mulai mengisi surat rujukan.
-            </div>
-          )}
-
           <form onSubmit={handleBuatRujukan} className="space-y-4">
-            {/* Tingkat Urgensi Rujukan */}
             <div>
               <span className="block text-xs font-bold text-slate-600 uppercase mb-2">
                 Tingkat Urgensi Transfer Rujukan
@@ -412,7 +336,7 @@ export default function NakesRujukanPage() {
                       onClick={() => setUrgensi(opt.id)}
                       className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
                         active
-                          ? opt.id.includes("Gawat")
+                          ? opt.id === "GAWAT_DARURAT"
                             ? "bg-red-50 border-red-400 text-red-900"
                             : "bg-emerald-50 border-emerald-500 text-emerald-950"
                           : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -462,11 +386,12 @@ export default function NakesRujukanPage() {
 
             <div>
               <label htmlFor="rujukan-alasan" className="block text-xs font-bold text-slate-600 uppercase mb-1">
-                Alasan Klinis & Indikasi Rujukan Medis *
+                Alasan Klinis &amp; Indikasi Rujukan Medis *
               </label>
               <textarea
                 id="rujukan-alasan"
                 required
+                minLength={10}
                 rows={4}
                 value={alasanRujukan}
                 onChange={(e) => setAlasanRujukan(e.target.value)}
@@ -474,55 +399,40 @@ export default function NakesRujukanPage() {
               />
             </div>
 
-            {/* Ringkasan Pratinjau Tiket Rujukan */}
-            {targetPatient && targetFaskes && (
-              <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 text-xs space-y-1">
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
-                  Ringkasan Tiket Rujukan Digital
-                </span>
-                <p className="text-slate-700">
-                  Merujuk <strong>{targetPatient.name}</strong> ke{" "}
-                  <strong>{targetFaskes.nama}</strong> ({spesialisasiTujuan}) dengan urgensi{" "}
-                  <strong>{urgensi}</strong>.
-                </p>
-              </div>
-            )}
-
             <div className="pt-2 flex justify-end">
               <button
                 type="submit"
-                disabled={!targetPatient || !targetFaskes}
+                disabled={isSubmitting || !targetPatient || !targetFaskes}
                 className="px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md transition cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed"
               >
-                Terbitkan Surat Rujukan Digital →
+                {isSubmitting ? "Menyimpan ke PostgreSQL..." : "Terbitkan Surat Rujukan Digital →"}
               </button>
             </div>
           </form>
         </section>
       </div>
 
-      {/* Riwayat Surat Rujukan Diterbitkan */}
       {issuedReferrals.length > 0 && (
         <section className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
-              Riwayat Surat Rujukan Digital Terakhir
+              Riwayat Surat Rujukan Digital (PostgreSQL)
             </h2>
             <span className="text-xs font-bold text-slate-500">{issuedReferrals.length} Tiket</span>
           </div>
           <div className="divide-y divide-slate-100">
-            {issuedReferrals.slice(0, 5).map((ref) => (
+            {issuedReferrals.slice(0, 10).map((ref) => (
               <div key={ref.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                 <div className="space-y-0.5">
                   <p className="font-bold text-slate-900">
-                    {ref.pasienNama} → <span className="text-emerald-700">{ref.entityNama}</span>
+                    {ref.patientName} → <span className="text-emerald-700">{ref.targetFaskesName}</span> ({ref.targetSpecialty})
                   </p>
-                  <p className="text-slate-600 line-clamp-1">{ref.scope}</p>
+                  <p className="text-slate-600 line-clamp-1">{ref.clinicalSummary}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="font-mono text-[11px] text-slate-500">{ref.createdAt}</span>
+                  <span className="font-mono text-[11px] text-slate-500">{ref.id}</span>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                    {ref.validUntil}
+                    {ref.status}
                   </span>
                 </div>
               </div>

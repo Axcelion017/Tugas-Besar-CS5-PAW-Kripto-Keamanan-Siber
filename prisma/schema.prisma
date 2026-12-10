@@ -114,6 +114,19 @@ enum TicketStatus {
   RESOLVED
 }
 
+enum ReferralUrgency {
+  RUTIN
+  MENDESAK
+  GAWAT_DARURAT
+}
+
+enum ReferralStatus {
+  ISSUED
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
 // -----------------------------------------------------------------------------
 // 1. PENGGUNA SISTEM (USERS)
 // -----------------------------------------------------------------------------
@@ -155,11 +168,13 @@ model Faskes {
   status           FaskesStatus @default(ACTIVE)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
 
-  doctors        Doctor[]
-  staffMembers   StaffMember[]
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  troubleTickets TroubleTicket[]
+  doctors           Doctor[]
+  staffMembers      StaffMember[]
+  appointments      Appointment[]
+  medicalRecords    MedicalRecord[]
+  troubleTickets    TroubleTicket[]
+  outgoingReferrals Referral[]      @relation("SourceFaskesReferrals")
+  incomingReferrals Referral[]      @relation("TargetFaskesReferrals")
 
   @@map("faskes")
 }
@@ -189,6 +204,7 @@ model Patient {
   medicalRecords   MedicalRecord[]
   accessGrants     AccessGrant[]
   activeEncounters ActiveEncounter[]
+  referrals        Referral[]
 
   @@map("patients")
 }
@@ -232,6 +248,7 @@ model Doctor {
   dpjpAppointments     Appointment[]     @relation("DpjpAppointments")
   medicalRecords       MedicalRecord[]
   activeEncounters     ActiveEncounter[]
+  issuedReferrals      Referral[]
 
   @@map("doctors")
 }
@@ -522,4 +539,36 @@ model Session {
   @@index([userId, isRevoked])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+// -----------------------------------------------------------------------------
+// 18. SURAT RUJUKAN DIGITAL LINTAS FASKES (REFERRALS)
+// -----------------------------------------------------------------------------
+model Referral {
+  id                     String          @id @db.VarChar(36)
+  patientId              String          @map("patient_id") @db.VarChar(32)
+  issuedByDoctorId       String?         @map("issued_by_doctor_id") @db.VarChar(32)
+  sourceFaskesId         String          @map("source_faskes_id") @db.VarChar(32)
+  targetFaskesId         String          @map("target_faskes_id") @db.VarChar(32)
+  targetSpecialty        String          @map("target_specialty") @db.VarChar(100)
+  urgency                ReferralUrgency @default(MENDESAK)
+  clinicalSummary        String          @map("clinical_summary") @db.Text
+  diagnosisIcd10         String?         @map("diagnosis_icd10") @db.VarChar(20)
+  status                 ReferralStatus  @default(ISSUED)
+  accessGrantId          String?         @map("access_grant_id") @db.VarChar(32)
+  receivingAppointmentId String?         @map("receiving_appointment_id") @db.VarChar(32)
+  notes                  String?         @db.Text
+  validUntil             DateTime        @map("valid_until") @db.Timestamptz
+  createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  issuedByDoctor Doctor? @relation(fields: [issuedByDoctorId], references: [id], onDelete: SetNull)
+  sourceFaskes   Faskes  @relation("SourceFaskesReferrals", fields: [sourceFaskesId], references: [id], onDelete: Restrict)
+  targetFaskes   Faskes  @relation("TargetFaskesReferrals", fields: [targetFaskesId], references: [id], onDelete: Restrict)
+
+  @@index([patientId, status])
+  @@index([targetFaskesId, status])
+  @@index([sourceFaskesId, status])
+  @@map("referrals")
 }

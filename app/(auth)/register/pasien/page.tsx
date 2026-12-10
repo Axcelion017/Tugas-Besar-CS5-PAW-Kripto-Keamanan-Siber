@@ -62,7 +62,10 @@ export default function RegisterPasienPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] py-12 px-4 font-sans text-slate-800 antialiased flex items-center justify-center">
+    <main
+      id="main-content"
+      className="min-h-screen bg-[#F8FAFC] py-12 px-4 font-sans text-slate-800 antialiased flex items-center justify-center"
+    >
       <div className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-8 space-y-6">
         <div>
           <Link href="/login" className="text-xs font-bold text-slate-500 hover:text-red-600 transition">
@@ -84,7 +87,7 @@ export default function RegisterPasienPage() {
         </div>
 
         {errorMsg && (
-          <div className="p-4 bg-red-50 border-l-4 border-red-500 rounded-r-xl text-red-700 text-xs font-bold">
+          <div role="alert" className="p-4 bg-red-50 border-l-4 border-red-500 rounded-r-xl text-red-700 text-xs font-bold">
             <p className="font-bold">Pendaftaran Belum Dapat Diproses:</p>
             <p>{errorMsg}</p>
           </div>
@@ -92,27 +95,36 @@ export default function RegisterPasienPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="reg-pasien-username" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Username Unik *
             </label>
             <input
+              id="reg-pasien-username"
+              name="username"
               type="text"
               required
+              autoComplete="username"
+              aria-describedby="reg-pasien-username-hint"
               value={username}
               onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))}
               placeholder="Contoh: ahmad_syarif"
               className="w-full px-4 py-2.5 rounded-xl border border-slate-300 font-semibold text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
             />
-            <p className="text-[10px] text-slate-400 mt-1">Hanya huruf kecil, angka, dan underscore.</p>
+            <p id="reg-pasien-username-hint" className="text-xs text-slate-600 mt-1">
+              Hanya huruf kecil, angka, dan underscore.
+            </p>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="reg-pasien-nama" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Nama Lengkap *
             </label>
             <input
+              id="reg-pasien-nama"
+              name="namaLengkap"
               type="text"
               required
+              autoComplete="name"
               value={namaLengkap}
               onChange={(e) => setNamaLengkap(e.target.value)}
               placeholder="Contoh: Ahmad Syarifudin"
@@ -121,12 +133,15 @@ export default function RegisterPasienPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="reg-pasien-email" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Alamat Email Aktif *
             </label>
             <input
+              id="reg-pasien-email"
+              name="email"
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="ahmad@example.com"
@@ -135,13 +150,16 @@ export default function RegisterPasienPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="reg-pasien-password" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Kata Sandi *
             </label>
             <input
+              id="reg-pasien-password"
+              name="password"
               type="password"
               required
               minLength={6}
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Minimal 6 karakter"
@@ -150,13 +168,16 @@ export default function RegisterPasienPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="reg-pasien-confirm" className="block text-xs font-bold text-slate-700 uppercase mb-1">
               Konfirmasi Kata Sandi *
             </label>
             <input
+              id="reg-pasien-confirm"
+              name="confirmPassword"
               type="password"
               required
               minLength={6}
+              autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Ketik ulang kata sandi"
@@ -182,6 +203,6 @@ export default function RegisterPasienPage() {
           </Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

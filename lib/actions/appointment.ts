@@ -2,9 +2,12 @@ export type { AppointmentActionResponse } from "@/features/appointments/booking-
 export {
   createAppointmentServerAction,
   getAppointmentsServerAction,
+} from "@/features/appointments/booking-actions";
+
+export {
   updateAppointmentDetailsServerAction,
   deleteAppointmentServerAction,
-} from "@/features/appointments/booking-actions";
+} from "@/features/appointments/reschedule-actions";
 
 export {
   assignDpjpServerAction,

@@ -1,3 +1,4 @@
+import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { getAuthenticatedSession } from "@/features/auth/guard";
 import { calculateAge } from "@/lib/db/mockData";

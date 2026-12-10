@@ -4,7 +4,7 @@
 
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { prisma } from "../lib/db/prisma";
+import { prisma } from "../lib/db/prisma-client";
 import { UserRole, FamilyRelation, GrantEntityType, TriaseLevel, ImageType } from "@prisma/client";
 import {
   MOCK_FASKES,
@@ -14,9 +14,10 @@ import {
   MOCK_ENCRYPTED_RECORDS,
   MOCK_ACCESS_GRANTS,
 } from "../lib/db/mockData";
-import { DEMO_USERS } from "../lib/auth/auth";
+import { DEMO_USERS } from "./fixtures/demo-users";
 import {
   CanonicalSoapPayload,
+  encryptMedicalAttachment,
   encryptMedicalRecordPayload,
 } from "../features/medical-records/crypto-service";
 
@@ -401,14 +402,32 @@ async function main() {
 
     if (record.medicalImages) {
       for (const img of record.medicalImages) {
+        let imgBlobHex = img.encryptedBlobHex;
+        let imgIvHex = img.ivHex;
+        let imgHmacDigest = img.hmacDigest;
+
+        if (masterKey) {
+          const rawImgBytes = new TextEncoder().encode(
+            `SYNTHETIC_MEDICAL_IMAGE:${img.id}:${img.title}:${img.type}`
+          );
+          const encImg = await encryptMedicalAttachment(rawImgBytes, masterKey, {
+            attachmentId: img.id,
+            patientId: record.patientId,
+          });
+          imgBlobHex = encImg.encryptedBlobHex;
+          imgIvHex = encImg.ivHex;
+          imgHmacDigest = encImg.hmacDigest;
+        }
+
         await prisma.medicalImage.upsert({
           where: { id: img.id },
           update: {
             title: img.title,
             type: img.type as ImageType,
-            encryptedBlobHex: img.encryptedBlobHex,
-            ivHex: img.ivHex,
-            hmacDigest: img.hmacDigest,
+            encryptedBlobHex: imgBlobHex,
+            ivHex: imgIvHex,
+            hmacDigest: imgHmacDigest,
+            binaryHmac: imgHmacDigest,
             mimeType: img.mimeType,
             notes: img.notes,
           },
@@ -417,9 +436,10 @@ async function main() {
             medicalRecordId: record.recordId,
             title: img.title,
             type: img.type as ImageType,
-            encryptedBlobHex: img.encryptedBlobHex,
-            ivHex: img.ivHex,
-            hmacDigest: img.hmacDigest,
+            encryptedBlobHex: imgBlobHex,
+            ivHex: imgIvHex,
+            hmacDigest: imgHmacDigest,
+            binaryHmac: imgHmacDigest,
             mimeType: img.mimeType,
             notes: img.notes,
           },
@@ -459,7 +479,55 @@ async function main() {
     });
   }
 
-  console.log("✅ Database seeding berhasil diselesaikan secara idempoten 100%!");
+  // 9. SEED SURAT RUJUKAN DIGITAL LINTAS FASKES (REFERRALS)
+  console.log("-> Seeding Digital Cross-Faskes Referrals...");
+  const referralValidUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  await prisma.referral.upsert({
+    where: { id: "REF-2026-001" },
+    update: {
+      status: "ISSUED",
+      validUntil: referralValidUntil,
+    },
+    create: {
+      id: "REF-2026-001",
+      patientId: "P-101",
+      issuedByDoctorId: "DOC-01",
+      sourceFaskesId: "FAS-01",
+      targetFaskesId: "FAS-02",
+      targetSpecialty: "Spesialis Kardiologi",
+      urgency: "MENDESAK",
+      clinicalSummary:
+        "Hipertensi refrakter dengan dugaan komplikasi kardiomegali, memerlukan evaluasi echocardiography lanjutan.",
+      diagnosisIcd10: "I10",
+      status: "ISSUED",
+      accessGrantId: "GRANT-01",
+      validUntil: referralValidUntil,
+    },
+  });
+
+  await prisma.referral.upsert({
+    where: { id: "REF-2026-002" },
+    update: {
+      status: "ACCEPTED",
+      validUntil: referralValidUntil,
+    },
+    create: {
+      id: "REF-2026-002",
+      patientId: "P-102",
+      issuedByDoctorId: "DOC-02",
+      sourceFaskesId: "FAS-02",
+      targetFaskesId: "FAS-01",
+      targetSpecialty: "Poli Penyakit Dalam",
+      urgency: "RUTIN",
+      clinicalSummary:
+        "Rujukan evaluasi lanjutan gangguan metabolik dan penyesuaian terapi antihipertensi tingkat lanjut.",
+      diagnosisIcd10: "E11",
+      status: "ACCEPTED",
+      validUntil: referralValidUntil,
+    },
+  });
+
+  console.log("Database seeding berhasil diselesaikan secara idempoten 100%!");
 }
 
 main()

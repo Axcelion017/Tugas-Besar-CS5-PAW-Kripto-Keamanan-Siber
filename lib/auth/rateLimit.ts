@@ -1,3 +1,5 @@
+import "server-only";
+
 // lib/auth/rateLimit.ts
 // Sliding-window rate limiter & konstanta anti-Account Enumeration (OWASP ASVS V2.2.1 & V2.2.2 / CWE-204)
 

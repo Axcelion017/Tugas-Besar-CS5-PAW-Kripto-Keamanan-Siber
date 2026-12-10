@@ -5,16 +5,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveSession, normalizeRole } from "@/lib/auth/auth";
 import { isDemoLoginEnabled } from "@/lib/auth/demoConfig";
-import { loginServerAction } from "@/lib/actions/auth";
+import { demoLoginByRoleServerAction } from "@/lib/actions/auth";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 
 export default function HomePage() {
   const router = useRouter();
   const showQuickDemo = isDemoLoginEnabled();
 
-  const handleQuickDemo = async (user: string, pass: string) => {
+  const handleQuickDemo = async (role: "nakes" | "staf" | "pasien" | "admin") => {
     try {
-      const res = await loginServerAction(user, pass);
+      const res = await demoLoginByRoleServerAction(role);
       if (res.success && res.session) {
         saveSession(res.session);
         const targetRole = res.targetRole || normalizeRole(res.session.role);
@@ -93,7 +93,7 @@ export default function HomePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <button
                 type="button"
-                onClick={() => handleQuickDemo("dr_andi", "doctor123")}
+                onClick={() => handleQuickDemo("nakes")}
                 className="p-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-left transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between">
@@ -110,7 +110,7 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => handleQuickDemo("suster_maya", "nurse123")}
+                onClick={() => handleQuickDemo("staf")}
                 className="p-4 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-left transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between">
@@ -127,7 +127,7 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => handleQuickDemo("budi", "patient123")}
+                onClick={() => handleQuickDemo("pasien")}
                 className="p-4 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-left transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between">
@@ -144,7 +144,7 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => handleQuickDemo("admin", "admin123")}
+                onClick={() => handleQuickDemo("admin")}
                 className="p-4 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-left transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between">

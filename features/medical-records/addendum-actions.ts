@@ -4,14 +4,13 @@ import { prisma } from "@/lib/db/prisma";
 import { requireSession } from "@/features/auth/guard";
 import {
   CanonicalSoapPayload,
-  decryptMedicalRecordPayload,
+  encryptMedicalAttachment,
   encryptMedicalRecordPayload,
 } from "@/features/medical-records/crypto-service";
 import {
-  assertFaskesNotQuarantined,
-  hasActiveEncounterForDoctor,
-  hasValidGrantForDoctor,
-} from "@/features/medical-records/helpers";
+  decryptExistingBasePayload,
+  resolveAuthorizedAddendumContext,
+} from "@/features/medical-records/addendum-helpers";
 
 export async function addPrescriptionToMedicalRecordServerAction(params: {
   patientId: string;
@@ -20,61 +19,29 @@ export async function addPrescriptionToMedicalRecordServerAction(params: {
   doctorId?: string;
 }) {
   const auth = await requireSession(["nakes"], `addPrescription:${params.patientId}`);
-  if (!auth.ok) {
-    return { success: false, message: auth.message };
-  }
+  if (!auth.ok) return { success: false, message: auth.message };
 
   const docId = auth.session.id;
+  const faskesId = auth.session.faskesId || "FAS-01";
 
   try {
-    const patient = await prisma.patient.findUnique({
-      where: { id: params.patientId },
-      include: { accessGrants: true, appointments: true },
+    const ctx = await resolveAuthorizedAddendumContext({
+      patientId: params.patientId,
+      recordId: params.recordId,
+      actorRole: auth.role,
+      doctorId: docId,
+      faskesId,
+      actionLabel: "Peresepan obat",
     });
-    if (!patient) return { success: false, message: "Data pasien tidak ditemukan." };
+    if (!ctx.ok) return { success: false, message: ctx.message };
 
-    const killSwitch = await assertFaskesNotQuarantined(
-      auth.session.faskesId || "FAS-01",
-      "Peresepan obat"
-    );
-    if (!killSwitch.ok) return { success: false, message: killSwitch.message };
-
-    const allowed =
-      hasValidGrantForDoctor(patient.accessGrants, docId, auth.session.faskesId) ||
-      hasActiveEncounterForDoctor(patient.appointments, docId);
-    if (!allowed) {
-      return {
-        success: false,
-        message: "403 Forbidden: Tidak ada izin consent atau encounter aktif untuk meresepkan obat.",
-      };
-    }
-
-    const targetRecord = params.recordId
-      ? await prisma.medicalRecord.findUnique({ where: { id: params.recordId } })
-      : await prisma.medicalRecord.findFirst({
-          where: { patientId: params.patientId },
-          orderBy: { createdAt: "desc" },
-        });
-
-    let basePayload: CanonicalSoapPayload = {
+    const { patient, targetRecord } = ctx;
+    const basePayload = await decryptExistingBasePayload(targetRecord, patient, {
       subjective: "Pemeriksaan dan peresepan obat poliklinik spesialis.",
       vitalSigns: { systolic: 120, diastolic: 80, heartRate: 75, temperature: 36.5, spo2: 98 },
       assessment: { icd10: "Z71.9", desc: "Konsultasi Terapi Farmasi" },
       plan: { resep: [], tindakan: "Konsumsi obat sesuai dosis dan jadwal." },
-    };
-
-    if (targetRecord) {
-      const decrypted = await decryptMedicalRecordPayload(
-        {
-          encryptedPayload: targetRecord.encryptedPayload,
-          ivHex: targetRecord.ivHex,
-          hmacDigest: targetRecord.hmacDigest,
-        },
-        patient.encryptionKeyHex,
-        { patientId: patient.id, recordId: targetRecord.id, version: targetRecord.version }
-      );
-      if (decrypted.ok) basePayload = decrypted.data;
-    }
+    });
 
     const mergedPayload: CanonicalSoapPayload = {
       ...basePayload,
@@ -103,7 +70,7 @@ export async function addPrescriptionToMedicalRecordServerAction(params: {
         id: newRecordId,
         patientId: patient.id,
         doctorId: docId,
-        faskesId: targetRecord?.faskesId || auth.session.faskesId || "FAS-01",
+        faskesId: targetRecord?.faskesId || faskesId,
         appointmentId: targetRecord?.appointmentId || null,
         parentRecordId: targetRecord?.id || null,
         primaryIcd10: targetRecord?.primaryIcd10 || "Z71.9",
@@ -142,40 +109,23 @@ export async function addLabResultToMedicalRecordServerAction(params: {
   if (!auth.ok) return { success: false, message: auth.message };
 
   const docId = auth.role === "nakes" ? auth.session.id : "DOC-01";
+  const faskesId = auth.session.faskesId || "FAS-01";
 
   try {
-    const patient = await prisma.patient.findUnique({
-      where: { id: params.patientId },
-      include: { accessGrants: true, appointments: true },
+    const ctx = await resolveAuthorizedAddendumContext({
+      patientId: params.patientId,
+      recordId: params.recordId,
+      actorRole: auth.role,
+      doctorId: docId,
+      faskesId,
+      actionLabel: "Input hasil lab",
     });
-    if (!patient) return { success: false, message: "Data pasien tidak ditemukan." };
+    if (!ctx.ok) return { success: false, message: ctx.message };
 
-    const killSwitch = await assertFaskesNotQuarantined(
-      auth.session.faskesId || "FAS-01",
-      "Input hasil lab"
-    );
-    if (!killSwitch.ok) return { success: false, message: killSwitch.message };
+    const { patient } = ctx;
+    let targetRecordId = ctx.targetRecord?.id;
 
-    if (auth.role === "nakes") {
-      const allowed =
-        hasValidGrantForDoctor(patient.accessGrants, docId, auth.session.faskesId) ||
-        hasActiveEncounterForDoctor(patient.appointments, docId);
-      if (!allowed) {
-        return {
-          success: false,
-          message: "403 Forbidden: Tidak ada izin consent atau encounter aktif untuk pasien ini.",
-        };
-      }
-    }
-
-    let targetRecord = params.recordId
-      ? await prisma.medicalRecord.findUnique({ where: { id: params.recordId } })
-      : await prisma.medicalRecord.findFirst({
-          where: { patientId: params.patientId },
-          orderBy: { createdAt: "desc" },
-        });
-
-    if (!targetRecord) {
+    if (!targetRecordId) {
       const newRecordId = `REC-${Date.now().toString().slice(-6)}`;
       const bundle = await encryptMedicalRecordPayload(
         {
@@ -194,12 +144,12 @@ export async function addLabResultToMedicalRecordServerAction(params: {
         { patientId: patient.id, recordId: newRecordId, version: 1 }
       );
 
-      targetRecord = await prisma.medicalRecord.create({
+      const created = await prisma.medicalRecord.create({
         data: {
           id: newRecordId,
           patientId: patient.id,
           doctorId: docId,
-          faskesId: auth.session.faskesId || "FAS-01",
+          faskesId,
           primaryIcd10: "Z01.7",
           diagnosisShort: `Pemeriksaan Laboratorium: ${params.labTestName}`,
           encryptedPayload: bundle.encryptedPayload,
@@ -208,11 +158,12 @@ export async function addLabResultToMedicalRecordServerAction(params: {
           version: 1,
         },
       });
+      targetRecordId = created.id;
     }
 
     const imageId = `LAB-${Date.now().toString().slice(-6)}`;
-    const labAttachmentBundle = await encryptMedicalRecordPayload(
-      {
+    const rawLabBytes = new TextEncoder().encode(
+      JSON.stringify({
         subjective: `Lampiran Hasil Lab: ${params.labTestName}`,
         labResults: [
           {
@@ -222,20 +173,23 @@ export async function addLabResultToMedicalRecordServerAction(params: {
             notes: params.notes || "Hasil uji laboratorium terverifikasi analis",
           },
         ],
-      },
-      patient.encryptionKeyHex,
-      { patientId: patient.id, recordId: imageId, version: 1 }
+      })
     );
+    const encAttachment = await encryptMedicalAttachment(rawLabBytes, patient.encryptionKeyHex, {
+      attachmentId: imageId,
+      patientId: patient.id,
+    });
 
     await prisma.medicalImage.create({
       data: {
         id: imageId,
-        medicalRecordId: targetRecord.id,
+        medicalRecordId: targetRecordId,
         title: `Hasil Lab: ${params.labTestName} (${params.labResultValue})`,
         type: "LAB",
-        encryptedBlobHex: labAttachmentBundle.encryptedPayload,
-        ivHex: labAttachmentBundle.ivHex,
-        hmacDigest: labAttachmentBundle.hmacDigest,
+        encryptedBlobHex: encAttachment.encryptedBlobHex,
+        ivHex: encAttachment.ivHex,
+        hmacDigest: encAttachment.hmacDigest,
+        binaryHmac: encAttachment.hmacDigest,
         mimeType: "application/json",
         notes: `Nilai: ${params.labResultValue} (Rujukan: ${params.referenceRange}). ${params.notes || ""}`,
       },
@@ -244,7 +198,7 @@ export async function addLabResultToMedicalRecordServerAction(params: {
     return {
       success: true,
       message: `Hasil LAB ${params.labTestName} berhasil dienkripsi AEAD dan dicatat ke rekam medis pasien.`,
-      recordId: targetRecord.id,
+      recordId: targetRecordId,
     };
   } catch (err: unknown) {
     console.warn("Add Lab error:", err);
@@ -265,57 +219,25 @@ export async function addProcedureToMedicalRecordServerAction(params: {
   if (!auth.ok) return { success: false, message: auth.message };
 
   const docId = auth.role === "nakes" ? auth.session.id : "DOC-01";
+  const faskesId = auth.session.faskesId || "FAS-01";
 
   try {
-    const patient = await prisma.patient.findUnique({
-      where: { id: params.patientId },
-      include: { accessGrants: true, appointments: true },
+    const ctx = await resolveAuthorizedAddendumContext({
+      patientId: params.patientId,
+      recordId: params.recordId,
+      actorRole: auth.role,
+      doctorId: docId,
+      faskesId,
+      actionLabel: "Pencatatan tindakan medis",
     });
-    if (!patient) return { success: false, message: "Data pasien tidak ditemukan." };
+    if (!ctx.ok) return { success: false, message: ctx.message };
 
-    const killSwitch = await assertFaskesNotQuarantined(
-      auth.session.faskesId || "FAS-01",
-      "Pencatatan tindakan medis"
-    );
-    if (!killSwitch.ok) return { success: false, message: killSwitch.message };
-
-    if (auth.role === "nakes") {
-      const allowed =
-        hasValidGrantForDoctor(patient.accessGrants, docId, auth.session.faskesId) ||
-        hasActiveEncounterForDoctor(patient.appointments, docId);
-      if (!allowed) {
-        return {
-          success: false,
-          message: "403 Forbidden: Tidak ada izin consent atau encounter aktif untuk pasien ini.",
-        };
-      }
-    }
-
-    const targetRecord = params.recordId
-      ? await prisma.medicalRecord.findUnique({ where: { id: params.recordId } })
-      : await prisma.medicalRecord.findFirst({
-          where: { patientId: params.patientId },
-          orderBy: { createdAt: "desc" },
-        });
-
-    let basePayload: CanonicalSoapPayload = {
+    const { patient, targetRecord } = ctx;
+    const basePayload = await decryptExistingBasePayload(targetRecord, patient, {
       subjective: `Tindakan medis: ${params.procedureName}`,
       assessment: { icd10: "Z01.8", desc: params.procedureName },
       plan: { resep: [], tindakan: "" },
-    };
-
-    if (targetRecord) {
-      const decrypted = await decryptMedicalRecordPayload(
-        {
-          encryptedPayload: targetRecord.encryptedPayload,
-          ivHex: targetRecord.ivHex,
-          hmacDigest: targetRecord.hmacDigest,
-        },
-        patient.encryptionKeyHex,
-        { patientId: patient.id, recordId: targetRecord.id, version: targetRecord.version }
-      );
-      if (decrypted.ok) basePayload = decrypted.data;
-    }
+    });
 
     const existingTindakan = basePayload.plan?.tindakan || "";
     const newEntry = `[${params.icd9Code}] ${params.procedureName} (${params.performerRole})${
@@ -349,7 +271,7 @@ export async function addProcedureToMedicalRecordServerAction(params: {
         id: newRecordId,
         patientId: patient.id,
         doctorId: docId,
-        faskesId: targetRecord?.faskesId || auth.session.faskesId || "FAS-01",
+        faskesId: targetRecord?.faskesId || faskesId,
         appointmentId: targetRecord?.appointmentId || null,
         parentRecordId: targetRecord?.id || null,
         primaryIcd10: targetRecord?.primaryIcd10 || "Z01.8",

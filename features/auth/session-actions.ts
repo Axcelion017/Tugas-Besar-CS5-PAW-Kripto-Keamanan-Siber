@@ -1,7 +1,8 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { UserSession, normalizeRole } from "@/lib/auth/auth";
+import { UserSession, normalizeRole } from "@/lib/auth/types";
+import { isDemoLoginEnabled } from "@/lib/auth/demoConfig";
 import { LoginSchema } from "@/lib/validations/auth";
 import {
   registerSessionAsync,
@@ -199,4 +200,98 @@ export async function getServerSessionData(): Promise<UserSession | null> {
   const token = cookieStore.get("resilio_session_token")?.value;
   if (!token) return null;
   return getSessionFromStoreAsync(token);
+}
+
+const DEMO_USERNAME_BY_ROLE: Record<"nakes" | "staf" | "pasien" | "admin", string> = {
+  nakes: "dr_andi",
+  staf: "suster_maya",
+  pasien: "budi",
+  admin: "admin",
+};
+
+/**
+ * Akses cepat demo terisolasi di sisi server (dikendalikan NEXT_PUBLIC_ENABLE_DEMO_LOGIN).
+ * Menghilangkan kata sandi demo hardcode dari komponen klien TSX.
+ */
+export async function demoLoginByRoleServerAction(
+  requestedRole: "nakes" | "staf" | "pasien" | "admin"
+): Promise<ServerAuthResponse> {
+  if (!isDemoLoginEnabled()) {
+    return {
+      success: false,
+      message: "Akses cepat mode demo dinonaktifkan pada lingkungan ini.",
+    };
+  }
+
+  const demoUsername = DEMO_USERNAME_BY_ROLE[requestedRole];
+  if (!demoUsername) {
+    return { success: false, message: "Peran demo tidak valid." };
+  }
+
+  try {
+    const dbUser = await prisma.user.findUnique({
+      where: { username: demoUsername },
+      include: {
+        patient: true,
+        doctor: { include: { faskes: { select: { nama: true } } } },
+        staffMember: { include: { faskes: { select: { nama: true } } } },
+      },
+    });
+
+    if (!dbUser || dbUser.status === AccountStatus.SUSPENDED || dbUser.status === AccountStatus.REJECTED) {
+      return { success: false, message: "Akun demo tidak ditemukan atau sedang nonaktif." };
+    }
+
+    const displayName =
+      dbUser.doctor?.name ||
+      dbUser.patient?.name ||
+      dbUser.staffMember?.name ||
+      dbUser.username;
+
+    const userSession: UserSession = {
+      id: dbUser.id,
+      name: displayName,
+      username: dbUser.username,
+      role: requestedRole,
+      nik: dbUser.patient?.nik,
+      strNumber: dbUser.doctor?.strNumber,
+      sipNumber: dbUser.doctor?.sipNumber,
+      specialization: dbUser.doctor?.specialty,
+      faskesId: dbUser.doctor?.faskesId || dbUser.staffMember?.faskesId,
+      faskesName: dbUser.doctor?.faskes?.nama || dbUser.staffMember?.faskes?.nama,
+      status: dbUser.status === AccountStatus.VERIFIED ? "VERIFIED" : "PENDING",
+      allergies: dbUser.patient?.allergies || [],
+      bloodType: dbUser.patient?.bloodType || undefined,
+      phone: dbUser.patient?.emergencyContactPhone || undefined,
+      encryptionKeyHex: dbUser.patient?.encryptionKeyHex || undefined,
+      posisiStaf: dbUser.staffMember?.posisi as UserSession["posisiStaf"],
+    };
+
+    const sessionToken = crypto.randomUUID();
+    const maxAge = 14400;
+    await registerSessionAsync(sessionToken, userSession, maxAge);
+    const targetRole = normalizeRole(userSession.role);
+
+    try {
+      const cookieStore = await cookies();
+      cookieStore.set("resilio_session_token", sessionToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        maxAge,
+        path: "/",
+      });
+      cookieStore.delete("resilio_user_role");
+    } catch {
+      // Diabaikan di luar request context
+    }
+
+    return { success: true, session: userSession, targetRole };
+  } catch (dbErr) {
+    console.error("[Auth] Demo Login Error:", dbErr);
+    return {
+      success: false,
+      message: "Layanan basis data demo sedang tidak tersedia.",
+    };
+  }
 }

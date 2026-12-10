@@ -3,10 +3,8 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { getUserSession, UserSession } from "@/lib/auth/auth";
-import { encryptAES } from "@/lib/crypto/aes";
-import { generateHMAC } from "@/lib/crypto/hmac";
-import { deriveSubKeysHKDF } from "@/lib/crypto/hkdf";
 import {
+  encryptMedicalAttachment,
   encryptMedicalRecordPayload,
   isValidMasterKeyHex,
 } from "@/features/medical-records/crypto-service";
@@ -162,10 +160,11 @@ export function useExamForm(bookingId: string) {
     }
 
     const imgId = `IMG-${Date.now().toString().slice(-6)}`;
-    const aad = `ATTACHMENT:${imgId}|PATIENT:${patient.id}`;
-    const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(patient.encryptionKeyHex, patient.id);
-    const { ciphertext, iv } = await encryptAES(`BINARY_${selectedImageType}_${Date.now()}`, encKeyHex, aad);
-    const hmacTag = await generateHMAC(ciphertext, macKeyHex);
+    const rawSampleBytes = new TextEncoder().encode(`BINARY_${selectedImageType}_${Date.now()}`);
+    const encAttachment = await encryptMedicalAttachment(rawSampleBytes, patient.encryptionKeyHex, {
+      attachmentId: imgId,
+      patientId: patient.id,
+    });
 
     setAttachedImages((prev) => [
       ...prev,
@@ -173,12 +172,12 @@ export function useExamForm(bookingId: string) {
         id: imgId,
         title,
         type: selectedImageType,
-        encryptedBlobHex: ciphertext,
-        ivHex: iv,
-        hmacDigest: hmacTag,
+        encryptedBlobHex: encAttachment.encryptedBlobHex,
+        ivHex: encAttachment.ivHex,
+        hmacDigest: encAttachment.hmacDigest,
         mimeType: "image/jpeg",
         timestamp: new Date().toLocaleTimeString("id-ID"),
-        notes: "Terenkripsi HKDF + AES-256-GCM + AAD + HMAC",
+        notes: "Terenkripsi HKDF + AES-256-GCM + AAD + HMAC (Web Crypto)",
       },
     ]);
     setImageTitle("");

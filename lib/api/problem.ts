@@ -1,3 +1,4 @@
+import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { ZodError, z } from "zod";
@@ -28,6 +29,7 @@ export interface ProblemOptions {
     | "unauthorized"
     | "forbidden"
     | "not-found"
+    | "method-not-allowed"
     | "conflict"
     | "validation-error"
     | "rate-limited"
@@ -310,4 +312,26 @@ export function jsonPaginatedOk<T>(
 
 export function noContentResponse(): NextResponse {
   return new NextResponse(null, { status: 204 });
+}
+
+/**
+ * Mengembalikan respons HTTP 405 Method Not Allowed berstandar RFC 9457 beserta header Allow.
+ */
+export function methodNotAllowedProblem(
+  allowedMethods: string[],
+  instance: string,
+  detail?: string
+): NextResponse<ProblemDetails> {
+  return problemResponse({
+    slug: "method-not-allowed",
+    title: "Method Not Allowed",
+    status: 405,
+    detail:
+      detail ||
+      `Metode HTTP tidak diizinkan pada resource ini. Metode yang didukung: ${allowedMethods.join(", ")}.`,
+    instance,
+    headers: {
+      Allow: allowedMethods.join(", "),
+    },
+  });
 }

@@ -1,6 +1,7 @@
+import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { AuditAction, AuditSeverity } from "@prisma/client";
-import { UserSession, normalizeRole } from "@/lib/auth/auth";
+import { UserSession, normalizeRole } from "@/lib/auth/types";
 import { getSessionFromStoreAsync } from "@/lib/auth/sessionStore";
 import {
   NormalizedRole,

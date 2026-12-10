@@ -4,6 +4,28 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-10 — Perombakan Struktur REST API v1 Phase B, Hardening Kriptografi (Tugas 1 & 2), Perbaikan PAW (Tugas 1 & 2) & Isolasi Client/Server (`v0.3.6`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `Fiksasi-Tugas-2`
+- **Tujuan**:
+  1. Merombak struktur berkas API dan memenuhi seluruh endpoint REST API v1 Phase B (`B-01`..`B-10` + `/faskes/[id]/doctors` + `405` immutability RME) menjadi **33 `/api/v1/*` + 4 `/api/*` = 37 Route Handlers** dengan layanan server bersama (`lib/api/services/*`), validasi modular Zod v4 (`lib/validations/api/*`), dan OpenAPI 3.1 (`GET /api/v1/openapi.json` & `docs/api/openapi.yaml`).
+  2. Menindaklanjuti umpan balik dosen **Kriptografi Tugas 1 & Tugas 2**: validasi input heksadesimal ketat *Fail-Closed* (`lib/crypto/hex.ts`), verifikasi HMAC-SHA256 100% via W3C Web Crypto `crypto.subtle.verify("HMAC", ...)` untuk teks & citra biner, serta pemisahan kunci HKDF-SHA256 konsisten tanpa cabang `legacy-aes`.
+  3. Menindaklanjuti umpan balik dosen **PAW Tugas 1 & Tugas 2**: menautkan `<label htmlFor>` ke kontrol input + landmark `<main>` + ARIA error pada `/login` dan seluruh halaman auth/dasbor, serta menambahkan validasi sisi server Zod (`RescheduleAppointmentSchema` & `UpdateAppointmentApiSchema`) pada perubahan jadwal (tanggal kalender nyata, anti tanggal lampau WIB, jam `07:00–21:00`).
+  4. Memigrasikan fitur rujukan `/staf/rujukan` & `/nakes/rujukan` dari `localStorage` ke model PostgreSQL baru `Referral` (`referrals`, total **18 model & 16 enum**), mempertegas pemisahan batas Client-Side vs Server-Side (`import "server-only"`, `lib/client/session.ts`, `lib/auth/types.ts`, `prisma/fixtures/demo-users.ts`), menjaga seluruh 42 berkas `features/` $\le 350$ LOC, dan menyelaraskan seluruh dokumen proyek serta panduan pengujian mandiri & Git Tag `v0.2` (tanpa mengeksekusi commit/tag otomatis dan tanpa hasil pengujian halusinasi).
+- **Ringkasan Prompt**: *"lakukan perombakan struktur api di file dan juga pemenuhan seluruh API yang ada dibutuhkan dan yang tercatat kemudian ada feedback dari dosen untuk mata kuliah kriptografi (Tugas 1 & 2) dan PAW (Tugas 1 & 2)... jangan berikan hasil pengujian yang halusinasi, pengujian harus dilakukan oleh saya... untuk commit tag itu langsung saja ke v0.2 namun panduannya saja... pastikan strukturisasi folder dll itu sesuai standard dan mudah untuk dimaintain yang artinya spesifik serta jelas pembagian yang bagian client side dengan server side. kemudian lakukan audit menyeluruh hasil dari perbaikan, dokumentasikan seluruhnya ke semua dokumen terkait perubahan dan dokumen yang ada seperti readme dll"*
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - **Isolasi Client/Server**: `lib/client/session.ts`, `lib/auth/types.ts`, `lib/db/prisma-client.ts`, `lib/db/prisma.ts`, `lib/server/server-only-noop.ts`, `vitest.config.mts`, `prisma/fixtures/demo-users.ts`, `features/auth/session-actions.ts`, `app/page.tsx`, `app/(auth)/login/page.tsx`, penghapusan `lib/validation/`.
+  - **Kriptografi**: `lib/crypto/{hex,hmac,hkdf,aes,index}.ts`, `features/medical-records/crypto-service.ts`, `features/medical-records/exam/useExamForm.ts`, `prisma/seed.ts`.
+  - **PAW Aksesibilitas & Zod Reschedule**: `app/(auth)/{login,register/pasien,register/nakes,verifikasi-pending}/page.tsx`, `app/(dashboard)/{admin/faskes,nakes/pasien-lookup,pasien/booking,staf/rujukan,nakes/rujukan}/page.tsx`, `lib/validations/patient.ts`, `features/appointments/{booking-actions,reschedule-actions}.ts`, `features/medical-records/{addendum-actions,addendum-helpers,exam/ExamTabs1To3}.ts(x)`.
+  - **PostgreSQL `Referral` & REST API v1 Phase B**: `prisma/schema.prisma`, `prisma/migrations/20261210070000_add_referrals_table/migration.sql`, `features/referrals/referral-actions.ts`, `lib/actions/referral.ts`, `lib/api/{problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/validations/api/{common,faskes-appointments,clinical-consent,users-admin}.ts`, `lib/validations/api-v1.ts`, 16 Route Handlers baru di `app/api/v1/*`, serta alias kompatibilitas di `app/api/{auth/session,attachments,sync/outbox}/route.ts`.
+  - **Uji Otomatis & Dokumentasi**: `tests/{crypto,validations,phase4-ui-a11y-devops,api-v1-phase-b}.test.ts`, `tests/api/faskes{,-id}.test.ts`, `README.md`, `KEPUTUSAN.md`, `CHANGELOG.md`, `EVALUASI.md`, `AI_LOG.md`, `AGENTS.md`, `docs/PAW/{rest_api_v1,arsitektur,database}.md`, `docs/database.md`, `docs/api/openapi.yaml`, `docs/cryptography/CRYPTO_SPEC.md`, `docs/Tugas2/Kriptografi/LaporanTugas2_Kripto.md`, `docs/Tugas2/PAW/LaporanTugas2.md`, `docs/pengujian-milestone2.md`, `docs/perubahan/perombakan-api-kripto-paw-2026-12-10.md`, `docs/perubahan/README.md`, dan `docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md`.
+- **Cara Verifikasi**:
+  - Verifikasi statis & unit/mocked offline di sandbox: `npx prisma validate && npx prisma generate` (lulus), `npm run lint` (`0` error/warning), `npx tsc --noEmit` (`0` error), 8 berkas uji unit/mocked offline Vitest (`88/88` lulus), dan `./scripts/verify-hardening.sh` (`5/5` pilar lulus).
+  - Pengujian DB lokal PostgreSQL penuh (16 berkas Vitest), `npx @redocly/cli lint docs/api/openapi.yaml`, `npm run build`, dan re-audit Chrome Lighthouse Accessibility diserahkan kepada pengguna menggunakan checklist di `docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md`.
+
+---
+
 ## 2026-12-02 — Pemutakhiran Katalog 36 Standar Acuan & Pencatatan Lengkap Perubahan (`v0.3.5-kks`)
 
 - **Tool**: Google Antigravity (Gemini Models)
