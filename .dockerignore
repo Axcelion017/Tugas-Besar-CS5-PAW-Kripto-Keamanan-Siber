@@ -1,0 +1,23 @@
+# Docker Build Context Exclusions — JagaMedis
+# Mencegah kebocoran rahasia lokal (.env*), cache build, dan berkas non-runtime masuk ke konteks build Docker.
+
+.git
+.gitignore
+.vscode
+.DS_Store
+
+node_modules
+.next
+tsconfig.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+tests
+test-results
+docs
+notes
+security
+scripts
+*.md

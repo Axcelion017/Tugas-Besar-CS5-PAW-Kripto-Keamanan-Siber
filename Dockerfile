@@ -17,7 +17,7 @@ COPY package.json package-lock.json ./
 RUN npm install --no-audit --no-fund
 
 COPY prisma ./prisma
-COPY prisma.config.ts tsconfig.json next.config.ts proxy.ts ./
+COPY prisma.config.ts postcss.config.mjs tsconfig.json next.config.ts proxy.ts ./
 RUN npx prisma generate
 
 COPY app ./app

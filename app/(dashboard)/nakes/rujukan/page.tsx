@@ -120,7 +120,10 @@ export default function NakesRujukanPage() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
+    const timer = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadAll]);
 
   const visiblePatients = patients.filter((p) => {

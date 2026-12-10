@@ -59,7 +59,10 @@ export default function StafRujukanAdminPage() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   const handleCreateIncoming = async (e: React.FormEvent) => {
