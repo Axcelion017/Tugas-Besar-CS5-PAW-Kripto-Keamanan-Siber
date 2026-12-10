@@ -91,8 +91,15 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
     expect(dockerfile).toContain("FROM node:24-alpine AS runner");
     expect(dockerfile).toContain("USER node");
     expect(dockerfile).toContain("COPY features ./features");
+    expect(dockerfile).toContain("postcss.config.mjs");
     expect(dockerfile).toContain("proxy.ts");
     expect(dockerfile).toContain("HEALTHCHECK");
+
+    const dockerignorePath = path.join(root, ".dockerignore");
+    expect(fs.existsSync(dockerignorePath)).toBe(true);
+    const dockerignore = fs.readFileSync(dockerignorePath, "utf-8");
+    expect(dockerignore).toContain("node_modules");
+    expect(dockerignore).toContain(".env");
 
     const compose = fs.readFileSync(path.join(root, "docker-compose.yml"), "utf-8");
     expect(compose).not.toContain("ResilioHealth2026SecurePass!");

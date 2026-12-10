@@ -91,6 +91,20 @@ Pastikan seluruh **11 skenario** lulus, termasuk:
 - Skenario 10: Verifikasi HMAC terbukti memanggil `crypto.subtle.verify("HMAC", ...)` (*constant-time*).
 - Skenario 11: Pemisahan kunci HKDF konsisten — ciphertext yang memakai master key mentah ditolak tanpa fallback `legacy-aes`.
 
+### 1.6 (Opsional) Rebuild Docker Image & Migrasi Container DB
+Jika Anda ingin menjalankan atau mendemokan versi terbaru melalui Docker Compose:
+```bash
+# 1. Build ulang citra dengan postcss.config.mjs & .dockerignore baru
+docker build -t jagamedis:sec-0.2 .
+
+# 2. Jalankan ulang stack 3 container non-root
+docker compose up -d --build
+
+# 3. Jalankan migrasi tabel baru 'referrals' (dan seed bila diperlukan) pada DB container
+#    (Jika container db memakai volume pgdata_secure dari versi sebelumnya)
+docker compose exec app node node_modules/prisma/build/index.js migrate deploy
+```
+
 ---
 
 ## Bagian 2 — Panduan Step-by-Step Git Commit & Tag `v0.2` (Panduan Saja)
