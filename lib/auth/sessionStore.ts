@@ -1,4 +1,5 @@
-import { UserSession, normalizeRole } from "@/lib/auth/auth";
+import "server-only";
+import { UserSession, normalizeRole } from "@/lib/auth/types";
 import { prisma } from "@/lib/db/prisma";
 import { Prisma, UserRole } from "@prisma/client";
 

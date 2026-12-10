@@ -1,7 +1,19 @@
-import { describe, test, expect } from "vitest";
-import { encryptAES, decryptAES, encryptBinaryAttachment, decryptBinaryAttachment } from "../lib/crypto/aes";
+import { describe, test, expect, vi } from "vitest";
+import {
+  encryptAES,
+  decryptAES,
+  encryptBinaryAttachment,
+  verifyBinaryAttachmentHMAC,
+  decryptBinaryAttachment,
+} from "../lib/crypto/aes";
 import { generateHMAC, verifyHMAC } from "../lib/crypto/hmac";
 import { deriveSubKeysHKDF } from "../lib/crypto/hkdf";
+import {
+  decryptMedicalRecordPayload,
+  encryptMedicalAttachment,
+  decryptMedicalAttachment,
+  encryptMedicalRecordPayload,
+} from "../features/medical-records/crypto-service";
 
 describe("Resilio-Health Cryptographic & AEAD Tests (Rubrik Kriptografi 052357 Revisi Final)", () => {
   // Kunci CSPRNG heksadesimal 256-bit (32 bytes = 64 karakter hex) yang valid
@@ -131,5 +143,106 @@ describe("Resilio-Health Cryptographic & AEAD Tests (Rubrik Kriptografi 052357 R
     const decryptedBytes = new Uint8Array(decryptedBuffer);
     expect(decryptedBytes.length).toBe(256);
     expect(Array.from(decryptedBytes)).toEqual(Array.from(rawImageBytes));
+  });
+
+  // Feedback Tugas 1 & 2 Kriptografi: Validasi input heksadesimal ketat (Fail-Closed, nol koersi NaN -> 0x00)
+  test("9. Negatif (Hex Ketat): Menolak input non-hex, panjang ganjil, awalan 0x, spasi, & panjang kunci/IV salah", async () => {
+    const nonHex64 = "z".repeat(64);
+    const oddHex = "abc";
+    const prefixedKey = "0x" + masterKeyHex.slice(2);
+    const paddedKey = " " + masterKeyHex + " ";
+    const shortKey = "ab".repeat(30); // 30 byte (bukan 32 byte)
+    const shortIv = "11".repeat(10); // 10 byte (bukan 12 byte)
+
+    await expect(encryptAES(payload, nonHex64, aad)).rejects.toThrow();
+    await expect(encryptAES(payload, oddHex, aad)).rejects.toThrow();
+    await expect(encryptAES(payload, prefixedKey, aad)).rejects.toThrow();
+    await expect(encryptAES(payload, paddedKey, aad)).rejects.toThrow();
+    await expect(encryptAES(payload, shortKey, aad)).rejects.toThrow();
+
+    await expect(generateHMAC(payload, nonHex64)).rejects.toThrow();
+    await expect(generateHMAC(payload, shortKey)).rejects.toThrow();
+    await expect(deriveSubKeysHKDF(nonHex64, "P-101")).rejects.toThrow();
+    await expect(deriveSubKeysHKDF(masterKeyHex, "   ")).rejects.toThrow();
+
+    const { ciphertext, iv } = await encryptAES(payload, masterKeyHex, aad);
+    await expect(decryptAES(ciphertext, shortIv, masterKeyHex, aad)).rejects.toThrow();
+    await expect(decryptAES("aabbcc", iv, masterKeyHex, aad)).rejects.toThrow(); // < 16-byte GCM tag
+    await expect(decryptAES("zz".repeat(32), iv, masterKeyHex, aad)).rejects.toThrow();
+
+    const validMac = await generateHMAC(payload, masterKeyHex);
+    expect(await verifyHMAC(payload, nonHex64, masterKeyHex)).toBe(false);
+    expect(await verifyHMAC(payload, " " + validMac, masterKeyHex)).toBe(false);
+    expect(await verifyHMAC(payload, validMac, nonHex64)).toBe(false);
+    expect(await verifyHMAC(payload, validMac, shortKey)).toBe(false);
+  });
+
+  // Feedback Tugas 1 & 2 Kriptografi: Memastikan verifikasi HMAC mengeksekusi Web Crypto crypto.subtle.verify
+  test("10. Positif (Web Crypto HMAC): verifyHMAC & verifyBinaryAttachmentHMAC memanggil crypto.subtle.verify('HMAC', ...)", async () => {
+    const verifySpy = vi.spyOn(crypto.subtle, "verify");
+    try {
+      const { macKeyHex } = await deriveSubKeysHKDF(masterKeyHex, "P-101");
+      const tag = await generateHMAC(payload, macKeyHex);
+      expect(await verifyHMAC(payload, tag, macKeyHex)).toBe(true);
+      expect(verifySpy).toHaveBeenCalled();
+      expect(verifySpy.mock.calls.some((call) => call[0] === "HMAC")).toBe(true);
+
+      const rawBytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer;
+      const encBin = await encryptBinaryAttachment(rawBytes, masterKeyHex, "ATTACHMENT:A1|PATIENT:P-101", "P-101");
+      expect(
+        await verifyBinaryAttachmentHMAC(
+          encBin.ciphertextBuffer,
+          encBin.binaryHmac,
+          masterKeyHex,
+          "ATTACHMENT:A1|PATIENT:P-101",
+          "P-101"
+        )
+      ).toBe(true);
+    } finally {
+      verifySpy.mockRestore();
+    }
+  });
+
+  // Feedback Tugas 2 Kriptografi: Pemisahan kunci HKDF konsisten (tanpa fallback key-reuse master key)
+  test("11. Negatif (Key Separation Konsisten): Rekam medis yang dienkripsi tanpa HKDF (key-reuse masterKey) ditolak Fail-Closed", async () => {
+    const ctx = { patientId: "P-101", recordId: "REC-LEGACY-TEST", version: 1 };
+    const soap = {
+      subjective: "Uji penolakan key-reuse tanpa pemisahan kunci HKDF.",
+      assessment: { icd10: "I10", desc: "Hipertensi" },
+    };
+
+    // Enkripsi tidak sah memakai masterKey mentah secara ganda (tanpa HKDF)
+    const rawEnc = await encryptAES(JSON.stringify(soap), masterKeyHex);
+    const rawHmac = await generateHMAC(rawEnc.ciphertext, masterKeyHex);
+    const legacyAttempt = await decryptMedicalRecordPayload(
+      {
+        encryptedPayload: rawEnc.ciphertext,
+        ivHex: rawEnc.iv,
+        hmacDigest: rawHmac,
+      },
+      masterKeyHex,
+      ctx
+    );
+    expect(legacyAttempt.ok).toBe(false);
+    if (!legacyAttempt.ok) {
+      expect(legacyAttempt.errorCode).toBe("HMAC_MISMATCH");
+    }
+
+    // Jalur sah HKDF-separated pada RME & lampiran biner berhasil penuh
+    const validBundle = await encryptMedicalRecordPayload(soap, masterKeyHex, ctx);
+    const okDec = await decryptMedicalRecordPayload(validBundle, masterKeyHex, ctx);
+    expect(okDec.ok).toBe(true);
+    if (okDec.ok) expect(okDec.mode).toBe("hkdf-aead");
+
+    const sampleImg = new TextEncoder().encode("XRAY-BINARY-PAYLOAD");
+    const encImg = await encryptMedicalAttachment(sampleImg, masterKeyHex, {
+      attachmentId: "IMG-01",
+      patientId: "P-101",
+    });
+    const decImg = await decryptMedicalAttachment(encImg, masterKeyHex, {
+      attachmentId: "IMG-01",
+      patientId: "P-101",
+    });
+    expect(new TextDecoder().decode(decImg)).toBe("XRAY-BINARY-PAYLOAD");
   });
 });

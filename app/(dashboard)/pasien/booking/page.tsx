@@ -121,6 +121,7 @@ function BookingContent() {
   const [editingAptId, setEditingAptId] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleJam, setRescheduleJam] = useState("09:00 WIB");
+  const [rescheduleFieldErrors, setRescheduleFieldErrors] = useState<Record<string, string>>({});
   const [pendingCancelAptId, setPendingCancelAptId] = useState<string | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -230,12 +231,15 @@ function BookingContent() {
   };
 
   const handleSaveReschedule = async (aptId: string) => {
+    setErrorMsg(null);
+    setNotification(null);
+    setRescheduleFieldErrors({});
+
     if (!rescheduleDate) {
+      setRescheduleFieldErrors({ tanggal: "Pilih tanggal baru untuk jadwal ulang." });
       setErrorMsg("Pilih tanggal baru untuk jadwal ulang.");
       return;
     }
-    setErrorMsg(null);
-    setNotification(null);
 
     try {
       const res = await updateAppointmentDetailsServerAction(aptId, {
@@ -250,8 +254,10 @@ function BookingContent() {
           )
         );
         setEditingAptId(null);
+        setRescheduleFieldErrors({});
         setNotification(`Jadwal antrean ${aptId} berhasil diperbarui ke ${rescheduleDate} (${rescheduleJam}).`);
       } else {
+        if (res.fieldErrors) setRescheduleFieldErrors(res.fieldErrors);
         setErrorMsg(res.message || "Gagal memperbarui jadwal.");
       }
     } catch {
@@ -742,26 +748,48 @@ function BookingContent() {
                     {editingAptId === a.id ? (
                       <div className="pt-2.5 border-t border-slate-200 space-y-2">
                         <div className="grid grid-cols-2 gap-2">
-                          <input
-                            type="date"
-                            min={todayIso}
-                            aria-label="Tanggal jadwal ulang"
-                            value={rescheduleDate}
-                            onChange={(e) => setRescheduleDate(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
-                          />
-                          <select
-                            aria-label="Jam jadwal ulang"
-                            value={rescheduleJam}
-                            onChange={(e) => setRescheduleJam(e.target.value)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
-                          >
-                            {TIME_SLOTS.map((slot) => (
-                              <option key={slot.value} value={slot.value}>
-                                {slot.value}
-                              </option>
-                            ))}
-                          </select>
+                          <div>
+                            <label htmlFor={`reschedule-date-${a.id}`} className="sr-only">
+                              Tanggal jadwal ulang
+                            </label>
+                            <input
+                              id={`reschedule-date-${a.id}`}
+                              type="date"
+                              min={todayIso}
+                              aria-invalid={Boolean(rescheduleFieldErrors.tanggal)}
+                              value={rescheduleDate}
+                              onChange={(e) => setRescheduleDate(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                            />
+                            {rescheduleFieldErrors.tanggal && (
+                              <p role="alert" className="text-[11px] font-semibold text-red-700 mt-1">
+                                {rescheduleFieldErrors.tanggal}
+                              </p>
+                            )}
+                          </div>
+                          <div>
+                            <label htmlFor={`reschedule-jam-${a.id}`} className="sr-only">
+                              Jam jadwal ulang
+                            </label>
+                            <select
+                              id={`reschedule-jam-${a.id}`}
+                              aria-invalid={Boolean(rescheduleFieldErrors.jam)}
+                              value={rescheduleJam}
+                              onChange={(e) => setRescheduleJam(e.target.value)}
+                              className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
+                            >
+                              {TIME_SLOTS.map((slot) => (
+                                <option key={slot.value} value={slot.value}>
+                                  {slot.value}
+                                </option>
+                              ))}
+                            </select>
+                            {rescheduleFieldErrors.jam && (
+                              <p role="alert" className="text-[11px] font-semibold text-red-700 mt-1">
+                                {rescheduleFieldErrors.jam}
+                              </p>
+                            )}
+                          </div>
                         </div>
                         <div className="flex gap-2">
                           <button
@@ -773,7 +801,10 @@ function BookingContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setEditingAptId(null)}
+                            onClick={() => {
+                              setEditingAptId(null);
+                              setRescheduleFieldErrors({});
+                            }}
                             className="flex-1 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-bold cursor-pointer"
                           >
                             Batal

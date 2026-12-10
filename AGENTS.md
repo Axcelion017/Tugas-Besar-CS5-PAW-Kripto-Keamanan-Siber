@@ -9,27 +9,31 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 
-## 1. Project Identity & Tech Stack (`v0.3.5`)
+## 1. Project Identity & Tech Stack (`v0.3.6`)
 
 **JagaMedis** (formerly *Resilio-Health*) is a Cryptographic Offline-First Hospital Information System (HIS) and Electronic Medical Record (RME) built across three integrated coursework tracks: **PAW** (Web Application Development), **Kriptografi**, and **KKS** (Cybersecurity).
 
-- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **53 compiled routes + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
-- **Database & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **17 models & 14 enums**), Zod `^4.6.7`, `bcryptjs ^3.0.3` (10 salt rounds `$2b$10$`).
-- **Visualization & Offline PWA**: Recharts `^3.10.1`, W3C Web Crypto API, IndexedDB (`resilio_offline_db`), Service Worker (`public/sw.js`), Web Manifest (`public/manifest.json`).
-- **Quality & Security Overrides**: Vitest `^5.0.4` (`npx vitest run` — **11 test files / 90 scenarios**), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
+- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **37 API Route Handlers + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
+- **Database & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **18 models & 16 enums**, including `sessions` & `referrals`), Zod `^4.6.7`, `bcryptjs ^3.0.3` (10 salt rounds `$2b$10$`).
+- **Visualization & Offline PWA**: Recharts `^3.10.1`, W3C Web Crypto API (`lib/crypto/hex.ts` strict hex, pure `HKDF-SHA256`, `AES-256-GCM`, constant-time `crypto.subtle.verify` HMAC), IndexedDB (`resilio_offline_db`), Service Worker (`public/sw.js`), Web Manifest (`public/manifest.json`).
+- **Quality & Security Overrides**: Vitest `^5.1.2` (`npx vitest run` — **16 test files**: 8 offline unit/mocked suites [88 scenarios] + 8 PostgreSQL-integrated suites), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
 
 ---
 
 ## 2. Architecture, Routing & RBAC Conventions
 
-- **Hybrid Feature-Modular (`features/`)**: Business logic, queries, and workspaces live in `features/{auth,appointments,medical-records,dashboard,admin}/`. Keep core domain modules `<= 350` LOC (ISO/IEC 25010).
-- **Server Actions vs Shared Server State**: `lib/actions/*` serves as thin `"use server"` compatibility facades. Shared server modules (`lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`) **must** live in non-`"use server"` files so both Server Actions and Route Handlers can import them without Next.js compiler errors.
+- **3-Tier Client/Server/Shared Module Boundary**:
+  - **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts` (wraps `lib/db/prisma-client.ts` used by CLI `tsx prisma/seed.ts`), `lib/auth/{sessionStore,rateLimit}.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/faskes.ts`, `features/auth/guard.ts`, `features/*/queries.ts`. Vitest maps `"server-only"` to `lib/server/server-only-noop.ts`.
+  - **Client-Side (`"use client"`, `lib/client/`, `lib/storage/`)**: `lib/client/session.ts`, `lib/storage/indexedDb.ts`, `components/`, interactive pages (zero hardcoded credentials/passwords; demo login runs via `demoLoginByRoleServerAction`, seed fixtures isolated in `prisma/fixtures/demo-users.ts`).
+  - **Isomorphic Shared**: `lib/auth/{types,demoConfig}.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts`, `lib/validations/*`.
+- **Hybrid Feature-Modular (`features/`)**: Business logic, queries, and workspaces live in `features/{auth,appointments,medical-records,referrals,dashboard,admin}/`. All **42 files** in `features/` are strictly `<= 350` LOC (max `341` LOC, ISO/IEC 25010).
+- **Server Actions vs Shared Server State**: `lib/actions/*` serves as thin `"use server"` compatibility facades. Shared server modules (`lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`, `lib/api/services/*`) **must** live in non-`"use server"` files so both Server Actions and Route Handlers can import them without Next.js compiler errors.
 - **Network Boundary vs True Auth Enforcement**:
   - `proxy.ts` (`export function proxy(request: NextRequest)`, the Next.js 16 replacement for deprecated `middleware.ts`) checks `resilio_session_token` cookie presence and length on `/beranda`, `/pasien`, `/staf`, `/nakes`, and `/admin` as an outer perimeter only.
   - **Cookie existence alone is never sufficient**: 100% of clinical and protected Server Actions and Route Handlers must validate the session token against PostgreSQL `sessions` (`expiresAt`), verify role (`allowedRoles`), and enforce object consent (`access_grants` / 6-digit PIN) via `requireSession()` (`features/auth/guard.ts`) or `requireApiSession()` (`lib/api/auth.ts`), recording `IDOR_BLOCKED` on violations.
-- **REST API Layout (21 Route Handlers)**:
-  - **17 Core REST API v1 routes** under `app/api/v1/*` (`faskes`, `appointments` + `check-in`/`triage`/`assign-dpjp`, `medical-records` + `addenda`, `access-grants` + `revoke`, `patients/me/family-members`, `trouble-tickets`) standardized on **RFC 9457 (`application/problem+json`)**.
-  - **4 utility routes** under `app/api/{health,auth/session,sync/outbox,attachments}` (`GET /api/health` remains unversioned for Docker `HEALTHCHECK`).
+- **REST API Layout (37 Route Handlers)**:
+  - **33 REST API v1 routes** under `app/api/v1/*` (Core + complete Phase B `B-01`..`B-10`, `/faskes/[id]/doctors`, `/cuaca`, `405` immutability on `PUT`/`DELETE /medical-records/[id]`, `GET /api/v1/openapi.json`) standardized on **RFC 9457 (`application/problem+json`)** with modular Zod v4 schemas in `lib/validations/api/*`.
+  - **4 utility/compatibility routes** under `app/api/{health,auth/session,sync/outbox,attachments}` (`GET /api/health` remains unversioned for Docker `HEALTHCHECK`; the other 3 delegate to `lib/api/services/*`).
 - **4 RBAC Roles**: `pasien`, `staf` (admission & triage), `nakes` (DPJP doctor), and `admin` (regulator, e-KYC/e-KYD, SIEM, Faskes Ransomware Kill-Switch `QUARANTINED`). Demo login accounts (`dr_andi`, `suster_maya`, `budi`, `admin`) are gated by `NEXT_PUBLIC_ENABLE_DEMO_LOGIN`.
 - **UI, A11y & Error Handling**:
   - Clean enterprise UI using monochrome SVG icons (`components/ui/Icons.tsx`) and zero casual emojis.
@@ -60,11 +64,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 4. Database, Zero-Knowledge Cryptography & Security Hardening
 
 - **Database (`prisma/schema.prisma`)**:
-  - 17 models & 14 enums on PostgreSQL 17; enforce `onDelete: Restrict` across medical/master entities (Permenkes No. 24/2022 retention) and immutable addenda (`version + 1`, never overwrite/delete clinical history).
+  - **18 models & 16 enums** on PostgreSQL 17 (including `Referral`, `ReferralUrgency`, `ReferralStatus` removing remaining `localStorage` on `/staf/rujukan` & `/nakes/rujukan`); enforce `onDelete: Restrict` across medical/master entities (Permenkes No. 24/2022 retention) and immutable addenda (`version + 1`, never overwrite/delete clinical history).
   - Strictly separate searchable operational metadata (`primary_icd10`, timestamps, foreign keys) from client-side encrypted clinical payloads (`encrypted_payload`, `iv_hex`, `hmac_digest`) in `medical_records` and `medical_images`.
-  - `prisma/seed.ts` is idempotent (`upsert`), seeds `$2b$10$` Bcrypt hashes, and syncs appointment dates to WIB (`Asia/Jakarta`). Re-run `npx prisma db seed` if date-sensitive seed tests fail on a new calendar day.
+  - `prisma/seed.ts` is idempotent (`upsert`), seeds `$2b$10$` Bcrypt hashes, genuinely encrypts seeded SOAP & `medicalImages` via HKDF+AEAD+HMAC, seeds 2 `Referral` records, and syncs appointment dates to WIB (`Asia/Jakarta`). Re-run `npx prisma db seed` if date-sensitive seed tests fail on a new calendar day.
 - **Cryptography (`lib/crypto/`, `features/medical-records/crypto-service.ts`)**:
-  - Client-side `AES-256-GCM` + 96-bit CSPRNG IV (`crypto.getRandomValues`) + context-binding `AAD` (`PATIENT:id|RECORD:id|V:v`) + `HKDF-SHA256` (RFC 5869 separating `encKey` and `macKey`) + constant-time `HMAC-SHA256` (`crypto.subtle.verify`, pure fail-closed + `HMAC_MISMATCH` SIEM logging).
+  - Strict Fail-Closed hex validation (`lib/crypto/hex.ts`, eliminating silent `NaN -> 0x00`), pure `HKDF-SHA256` (`extractable: false`, RFC 5869 separating `encKey` and `macKey` with **zero `legacy-aes` fallback**), client-side `AES-256-GCM` + 96-bit CSPRNG IV (`crypto.getRandomValues`) + context-binding `AAD` (`PATIENT:id|RECORD:id|V:v` & `IMG:id`) + constant-time `HMAC-SHA256` (`crypto.subtle.verify` across text & binary attachments, pure fail-closed + `HMAC_MISMATCH` SIEM logging).
   - W3C `crypto.subtle` and Service Worker require a **Secure Context** (`https://` or `localhost`/`127.0.0.1`, e.g., via SSH port forwarding for VM testing).
 - **Browser Key & Auth Boundary Caveat (`THR-09` / `RSK-02`)**:
   - Browser UI (`RoleNav`, React state, `localStorage`) is strictly an untrusted presentation layer (`TB-2`).
@@ -93,27 +97,27 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## 6. Current Progress, Git Tag Status & Remaining Checklists
 
-- **Completed (`v0.3.5`)**:
+- **Completed (`v0.3.6`)**:
   - Milestones `v0.1` & `v0.2`; Refactoring Phases 1–4.
   - **Audit Tahap A (`v0.3.4`, `P-01`..`P-05b`)**: Demo login gating, clinical palette/nav hygiene, IndexedDB outbox badge, `<350` LOC modular split, sliding-window rate limit (`HTTP 429`), CWE-204 anti-enumeration.
-  - **Core `v0.3.5`**: 17 RFC 9457 `/api/v1/*` routes, atomic PostgreSQL e-KYD signup.
-  - **KKS `sec-0.1` & `sec-0.2` Real Overhaul**: 14 assets, 4-TB DFD, 16 STRIDE threats, `RSK-01`..`RSK-05` (+ browser key/auth caveats), 20/20 RBAC tests, real Lima VM Lynis `58 -> 75`, Trivy `0` CVE, 36-standard catalog synced.
-  - **Current Baseline**: **90/90 Vitest tests (11 files)**, **53 Next.js routes + `ƒ Proxy`**, **ESLint (`0` errors/warnings)**, **`./scripts/verify-hardening.sh` (5/5 pillars PASS)**.
+  - **KKS `sec-0.1` & `sec-0.2` Real Overhaul (`v0.3.5`)**: 14 assets, 4-TB DFD, 16 STRIDE threats, `RSK-01`..`RSK-05` (+ browser key/auth caveats), 20/20 RBAC tests, real Lima VM Lynis `58 -> 75`, Trivy `0` CVE, 36-standard catalog synced.
+  - **API Phase B, Kriptografi & PAW Hardening (`v0.3.6`)**: All **33 `/api/v1/*` + 4 `/api/*` = 37 Route Handlers** (`B-01`..`B-10`, `/faskes/[id]/doctors`, `405` RME immutability, `GET /api/v1/openapi.json` + `docs/api/openapi.yaml`), PostgreSQL `Referral` table (**18 models & 16 enums**, zero domain `localStorage`), strict hex validation + pure HKDF + Web Crypto HMAC, `/login` `<main>` + `<label htmlFor>` + zero orphan `<label>` global audit, server-side Zod reschedule validation (`RescheduleAppointmentSchema` & `UpdateAppointmentApiSchema`), 3-tier Client/Server/Shared boundaries, and 42/42 `features/` files `<= 350` LOC.
+  - **Current Verified Baseline (Offline Sandbox)**: **88/88 offline unit/mocked Vitest tests (8 suites)**, **ESLint (`0` errors/warnings)**, **`npx tsc --noEmit` (`0` errors)**, **`./scripts/verify-hardening.sh` (5/5 pillars PASS)**. Full 16-file DB Vitest suite, `npx @redocly/cli lint docs/api/openapi.yaml`, `npm run build`, and Lighthouse Accessibility re-audit are documented in `docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md` for user execution.
 - **Git Tag Policy**: Active tags are `v0.1`, `v0.2`, `sec-0.1`, `sec-0.2` (working branches `Fiksasi-Tugas-1` / `Fiksasi-Tugas-2`). **Do not create tag `v0.3` or `sec-0.3` yet** — reserved for Tugas 3 completion. Never run `git commit`, `git tag`, or `git push` without explicit user instruction.
 
-### Remaining — REST API v1 Phase B Backlog (`docs/PAW/rest_api_v1.md`)
-- [ ] **B-01**: Align `/api/v1/auth/session` (`GET`/`POST`/`DELETE`) to RFC 9457 (`Retry-After` on `429`) while keeping `/api/auth/session` alias.
-- [ ] **B-02**: `GET`/`PATCH /api/v1/patients/me` (self-profile, emergency contact, allergies).
-- [ ] **B-03**: `POST /api/v1/break-glass` (emergency IGD access + temporary grant + `CRITICAL` SIEM alert).
-- [ ] **B-04**: `GET`/`POST`/`PATCH /api/v1/referrals` & `/referrals/[id]` (cross-faskes referral lifecycle).
-- [ ] **B-05**: Migrate `/api/attachments` to `/api/v1/medical-records/[id]/attachments` & `/attachments/[id]` (RFC 9457).
-- [ ] **B-06**: Migrate `/api/sync/outbox` to `/api/v1/sync/outbox` (RFC 9457 for HMAC/Quarantine errors).
-- [ ] **B-07** & **B-08**: `GET`/`PATCH /api/v1/verifications/kyc` & `/kyd` (admin verification queues).
-- [ ] **B-09**: `GET /api/v1/audit-logs` (scoped patient audit trail & admin SIEM).
-- [ ] **B-10**: `GET /api/v1/openapi.json` (automated OpenAPI 3.1 specification).
+### Completed — REST API v1 Phase B (`docs/PAW/rest_api_v1.md`)
+- [x] **B-01**: Align `/api/v1/auth/session` (`GET`/`POST`/`DELETE`) to RFC 9457 (`Retry-After` on `429`) while keeping `/api/auth/session` alias.
+- [x] **B-02**: `GET`/`PATCH /api/v1/patients/me` (self-profile, emergency contact, allergies).
+- [x] **B-03**: `POST /api/v1/break-glass` (emergency IGD access + temporary grant + `CRITICAL` SIEM alert).
+- [x] **B-04**: `GET`/`POST`/`PATCH /api/v1/referrals` & `/referrals/[id]` (cross-faskes referral lifecycle backed by PostgreSQL `referrals`).
+- [x] **B-05**: Migrate `/api/attachments` to `/api/v1/medical-records/[id]/attachments` & `/attachments/[id]` (RFC 9457).
+- [x] **B-06**: Migrate `/api/sync/outbox` to `/api/v1/sync/outbox` (RFC 9457 for HMAC/Quarantine errors).
+- [x] **B-07** & **B-08**: `GET`/`PATCH /api/v1/verifications/kyc` & `/kyd` (admin verification queues).
+- [x] **B-09**: `GET /api/v1/audit-logs` (scoped patient audit trail & admin SIEM with `integrityDigestSha256`).
+- [x] **B-10**: `GET /api/v1/openapi.json` (automated OpenAPI 3.1 specification synced with `docs/api/openapi.yaml`).
 
 ### Remaining — Audit Roadmap Tahap B (`v0.4` — `docs/audit/audit_ulang_menyeluruh_v0.3_26Nov2026.md`)
-- [ ] **P-06**: Streamline DB schema (`17 -> 12–13` tables: merge `kyc_submissions` + `kyd_submissions` into `verifications`, remove `active_encounters` overlap, add PostgreSQL `referrals` table removing remaining `localStorage` on `/staf/rujukan` & `/nakes/rujukan`, widen PKs to `VarChar(36)` UUID v4 while preserving `onDelete: Restrict`).
+- [ ] **P-06** *(partial — `referrals` PostgreSQL completed)*: Streamline remaining DB schema (`kyc_submissions` + `kyd_submissions` unification, `active_encounters` overlap review, widen PKs to `VarChar(36)` UUID v4 while preserving `onDelete: Restrict`).
 - [ ] **P-07**: Strip/tokenize plaintext clinical summary columns (`diagnosisShort`, `vitalSignsTrend`) so clinical details exist exclusively inside AEAD ciphertext (`primaryIcd10` index only, UU PDP Pasal 4).
 - [ ] **P-08**: Finalize `FamilyMember` proxy isolation & key delegation (`UR-P11`).
 - [ ] **P-08b**: Tiered MFA — Email OTP (`HMAC-SHA256` hashed, 5-min TTL, max 5 attempts, 60s cooldown via Mailpit/Resend) + offline TOTP (`RFC 6238` + recovery codes) for `nakes`/`staf`/`admin`.

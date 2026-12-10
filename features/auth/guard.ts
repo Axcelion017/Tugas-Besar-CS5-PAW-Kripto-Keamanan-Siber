@@ -1,5 +1,6 @@
+import "server-only";
 import { cookies } from "next/headers";
-import { UserSession, normalizeRole } from "@/lib/auth/auth";
+import { UserSession, normalizeRole } from "@/lib/auth/types";
 import { getSessionFromStoreAsync } from "@/lib/auth/sessionStore";
 import { prisma } from "@/lib/db/prisma";
 import { AuditAction, AuditSeverity, UserRole } from "@prisma/client";

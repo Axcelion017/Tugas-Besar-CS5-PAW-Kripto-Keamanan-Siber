@@ -4,16 +4,23 @@ Dokumen evaluasi pengujian komprehensif komponen kriptografi, antarmuka responsi
 
 ---
 
-## 1. Matriks Skenario Uji Otomatis Kriptografi (Vitest)
+## 1. Matriks Skenario Uji Otomatis Kriptografi (`tests/crypto.test.ts` — 11 Skenario)
 
-Pengujian dijalankan pada berkas `tests/crypto.test.ts` menggunakan runtime Vitest:
+Pengujian dijalankan pada berkas `tests/crypto.test.ts` menggunakan runtime native W3C Web Crypto API (`npx vitest run tests/crypto.test.ts` — **11/11 lulus**):
 
 | ID Uji | Kategori | Skenario Uji | Masukan | Ekspektasi | Hasil Riil | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **UJI-01** | Positif | Enkripsi dan Dekripsi AES-256-GCM | Plaintext diagnosa medis sintetis + Kunci 256-bit Hex valid | Plaintext hasil dekripsi identik 100% dengan masukan awal | Plaintext cocok secara byte-by-byte | **LULUS (PASS)** |
+| **UJI-01** | Positif | Enkripsi dan Dekripsi AES-256-GCM + AAD | Plaintext diagnosa medis sintetis + Kunci 256-bit Hex valid + AAD | Plaintext hasil dekripsi identik 100% dengan masukan awal | Plaintext cocok secara byte-by-byte | **LULUS (PASS)** |
 | **UJI-02** | Positif | Integritas HMAC-SHA256 Data Asli | Payload klinis + Kunci rahasia | `verifyHMAC()` mengembalikan `true` | Validasi sukses bernilai boolean `true` | **LULUS (PASS)** |
-| **UJI-03** | Negatif | Deteksi Manipulasi Data (Tampering) | Payload klinis sengaja dimodifikasi + digest lama | `verifyHMAC()` mengembalikan `false` | Modifikasi terdeteksi, digest tidak cocok | **LULUS (PASS)** |
-| **UJI-04** | Batas | Dekripsi GCM dengan IV Rusak / Korup | Ciphertext valid + IV "000000000000000000000000" | Operasi melempar error (`rejects.toThrow()`) | Web Crypto API melempar `OperationError` (Fail-closed) | **LULUS (PASS)** |
+| **UJI-03** | Positif | Pemisahan Kunci Independen HKDF (RFC 5869) | Master Key 256-bit + konteks pasien | `encKeyHex !== macKeyHex`, deterministik, bekerja independen | Sub-kunci terpisah sah untuk AES & HMAC | **LULUS (PASS)** |
+| **UJI-04** | Negatif | Deteksi Manipulasi Data (Tampering) | Ciphertext/payload dimodifikasi 1 bit + digest lama | `verifyHMAC()` `false` & dekripsi GCM melempar error | Modifikasi terdeteksi, ditolak *Fail-Closed* | **LULUS (PASS)** |
+| **UJI-05** | Negatif | Dekripsi dengan Kunci Salah | Ciphertext sah + `wrongKeyHex` | Dekripsi GCM ditolak keras (`rejects.toThrow()`) | Web Crypto API melempar error tanpa bocor data | **LULUS (PASS)** |
+| **UJI-06** | Batas | Dekripsi GCM dengan IV Rusak / Korup | Ciphertext valid + IV `"000000000000000000000000"` | Operasi melempar error (`rejects.toThrow()`) | Web Crypto API melempar `OperationError` (*Fail-Closed*) | **LULUS (PASS)** |
+| **UJI-07** | Negatif | Pengikatan Konteks AAD (Anti-*Record Swapping*) | Ciphertext pasien P-101 didekripsi dengan AAD P-999 | Dekripsi gagal karena AAD tidak cocok | Ditolak keras (*Fail-Closed*) | **LULUS (PASS)** |
+| **UJI-08** | Positif/Negatif | Enkripsi Citra Biner + HKDF + Web Crypto HMAC | Buffer biner radiologi sintetis + uji tamper 1 byte | Dekripsi biner identik; tamper 1 byte ditolak HMAC & GCM | Citra utuh & tamper ditolak *Fail-Closed* | **LULUS (PASS)** |
+| **UJI-09** | Negatif/Batas | Validasi Input Heksadesimal Ketat (`lib/crypto/hex.ts`) | Non-hex (`zzzz`), prefiks `0x`, whitespace, panjang ganjil/salah | Seluruh primitif AES/HMAC/HKDF menolak (*Fail-Closed*) | Bebas koersi `NaN -> 0x00`; seluruh input cacat ditolak | **LULUS (PASS)** |
+| **UJI-10** | Keamanan | Verifikasi HMAC Web Crypto `crypto.subtle.verify("HMAC", ...)` | Spy pada `globalThis.crypto.subtle.verify` saat `verifyHMAC` & `verifyHMACBytes` | Terbukti memakai verifikasi *constant-time* Web Crypto | `crypto.subtle.verify` terpanggil dengan algoritma `"HMAC"` | **LULUS (PASS)** |
+| **UJI-11** | Negatif/Keamanan | Pemisahan Kunci Konsisten Tanpa Fallback `legacy-aes` | Payload dienkripsi memakai master key mentah tanpa HKDF | `decryptMedicalRecordPayload()` menolak (*Fail-Closed*) | Payload non-HKDF ditolak keras; 0 fallback kunci mentah | **LULUS (PASS)** |
 
 ---
 
@@ -38,6 +45,10 @@ Pengujian dijalankan pada berkas `tests/validations.test.ts` memvalidasi skema d
 | **VAL-13** | Negatif | NIK Walk-in Loket Mengandung Huruf | `nik: "317101ABCD900001"` | Validasi regex NIK gagal | Gagal, karakter non-digit ditolak | **LULUS (PASS)** |
 | **VAL-14** | Positif | Penugasan DPJP dengan PIN 6-Digit | `aptId`, `doctorId`, dan PIN 6-digit | `AssignDpjpSchema.safeParse().success === true` | Lolos validasi | **LULUS (PASS)** |
 | **VAL-15** | Positif | Pemesanan Jadwal (Booking) & Tiket Kendala | Faskes, dokter, tanggal, jam, keluhan awal | `BookingSchema` & `TroubleTicketSchema` valid | Lolos validasi | **LULUS (PASS)** |
+| **VAL-16** | Positif | Perubahan Jadwal (Reschedule) Valid (`RescheduleAppointmentSchema`) | Tanggal mendatang valid + jam operasional `09:30 WIB` | `RescheduleAppointmentSchema.safeParse().success === true` | Lolos validasi server | **LULUS (PASS)** |
+| **VAL-17** | Negatif | Reschedule Tanggal Masa Lalu / Kalender Tidak Nyata | `tanggal: "2020-01-01"` & `"2026-02-30"` | Validasi server menolak dengan pesan field `tanggal` | Ditolak Zod (`FutureOrTodayAppointmentDateSchema`) | **LULUS (PASS)** |
+| **VAL-18** | Negatif | Reschedule Jam di Luar Jam Operasional (`07:00–21:00`) | `jam: "23:45"` & `"05:00"` | Validasi server menolak dengan pesan field `jam` | Ditolak Zod (`AppointmentTimeSchema`) | **LULUS (PASS)** |
+| **VAL-19** | Negatif | PATCH `/api/v1/appointments/[id]` Payload Tanggal/Jam Tidak Valid | Payload API tanggal lampau / jam ilegal | `UpdateAppointmentApiSchema` menolak (`422`) | Ditolak dengan detail error per field | **LULUS (PASS)** |
 
 ---
 
@@ -147,3 +158,21 @@ Pengujian keamanan nyata lintas 5 pilar diverifikasi secara otomatis melalui `./
 | **KKS-04** | `K2b` | Hardening 3 container (`gateway`, `app`, `db`) & validasi `docker compose config` | CIS Docker Benchmark | Seluruh container non-root (`UID 101`, `UID 1000`, `UID 70`), `cap_drop: ALL`, `no-new-privileges:true`, **port `app` (`3000`) & `db` (`5432`) tidak dipublikasikan** | **LULUS (PASS)** |
 | **KKS-05** | `K3` | Pemindaian **Trivy v0.76.2** sebelum (`jagamedis:v0.1-before`) vs sesudah (`jagamedis:sec-0.2`) & SBOM | CycloneDX v1.7, NTIA SBOM | Turun dari **642 kerentanan (13 CRITICAL)** menjadi **0 kerentanan total (`0 CRITICAL`)** pasca patch `next@^16.4.5` & overrides; SBOM CycloneDX 1.7 asli memuat **237 komponen** | **LULUS (PASS)** |
 | **KKS-06** | `QA` | Verifikasi lintas pilar `./scripts/verify-hardening.sh`, suite penuh `npx vitest run`, & analisis statis `npm run lint` | ISO/IEC 25010 | **5/5 pilar `verify-hardening.sh` lulus**, **`90/90` Vitest penuh lulus** (`11/11` berkas, `1.17s`), ESLint **0 error / 0 warning** | **LULUS (PASS)** |
+
+---
+
+## 10. Matriks Audit & Verifikasi Perombakan `v0.3.6` (10 Desember 2026)
+
+Verifikasi statis dan unit/mocked offline dijalankan pasca-perombakan API Phase B (`33` `/api/v1/*` + `4` `/api/*`), hardening Kriptografi Tugas 1 & 2, perbaikan PAW Tugas 1 & 2, migrasi `referrals` PostgreSQL (**18 model & 16 enum**), serta isolasi 3-lapisan Client/Server:
+
+| ID Uji | Cakupan Verifikasi | Perintah Eksekusi (Terverifikasi di Lingkungan) | Hasil Aktual | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **V036-01** | Validasi Skema & Generate Prisma 7 (18 model & 16 enum) | `npx prisma validate && npx prisma generate` | Skema valid & Prisma Client v7.10.1 terbangun bersih | **LULUS (PASS)** |
+| **V036-02** | Analisis Statis ESLint 9 & TypeScript Compiler | `npm run lint && npx tsc --noEmit` | **0 error, 0 warning** pada seluruh berkas | **LULUS (PASS)** |
+| **V036-03** | Uji Unit Kriptografi (Strict Hex, Web Crypto HMAC, Pure HKDF) | `npx vitest run tests/crypto.test.ts` | **11/11 lulus** | **LULUS (PASS)** |
+| **V036-04** | Uji Validasi Zod v4 (termasuk Reschedule Tanggal & Jam) | `npx vitest run tests/validations.test.ts` | **19/19 lulus** | **LULUS (PASS)** |
+| **V036-05** | Uji Aksesibilitas `/login`, Zero `<label>` Yatim, & `features/` `<= 350` LOC | `npx vitest run tests/phase4-ui-a11y-devops.test.ts` | **5/5 lulus** (42/42 berkas `features/` $\le 341$ LOC) | **LULUS (PASS)** |
+| **V036-06** | Uji Kontrak REST API v1 Core + Phase B (`B-01`..`B-10`, `405`, OpenAPI 3.1) | `npx vitest run tests/v035-rest-api-v1.test.ts tests/api-v1-phase-b.test.ts` | **27/27 lulus** (`19` Core + `8` Phase B) | **LULUS (PASS)** |
+| **V036-07** | Uji RBAC/Anti-BOLA 20 Skenario & 5 Pilar Hardening KKS | `./scripts/verify-hardening.sh` | **20/20 RBAC lulus** & **5/5 pilar PASS** | **LULUS (PASS)** |
+| **V036-08** | Uji Layanan Cuaca Eksternal & Route `/api/v1/cuaca` | `npx vitest run tests/api/cuaca.test.ts tests/eksternal/cuaca.test.ts` | **6/6 lulus** (`2` API + `4` eksternal) | **LULUS (PASS)** |
+| **V036-09** | Uji Integrasi PostgreSQL Penuh (`16` berkas), Redocly OpenAPI Lint, `npm run build`, & Lighthouse Accessibility | Dijalankan langsung oleh pengguna di lingkungan lokal ([PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md)) | Menunggu eksekusi lokal pengguna (tanpa data fiktif) | **SIAP UJI LOKAL** |

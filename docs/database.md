@@ -1,12 +1,12 @@
-# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.4`)
+# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.6`)
 
-Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **17 model relasional & 14 enum** aktif di PostgreSQL 17 + Prisma 7. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
+Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **18 model relasional & 16 enum** aktif di PostgreSQL 17 + Prisma 7. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
 
 ---
 
 ## 1. Identifikasi Entitas Sistem
 
-Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **17 entitas** yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), sesi persisten server, serta arsitektur keamanan *Zero-Knowledge*:
+Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **18 entitas** (dan **16 enum**) yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), sesi persisten server, rujukan digital lintas faskes, serta arsitektur keamanan *Zero-Knowledge*:
 
 1. **`User` (`users`)**: Entitas induk autentikasi dan kredensial akses seluruh pengguna sistem (Pasien, Nakes, Staf, Admin).
 2. **`Faskes` (`faskes`)**: Entitas master data Fasilitas Pelayanan Kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas) beserta status isolasi siber (*Kill-Switch*).
@@ -25,6 +25,7 @@ Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **17
 15. **`KydSubmission` (`kyd_submissions`)**: Entitas permohonan verifikasi legalitas izin praktik dokter (e-KYD) dengan dokumen STR dan SIP resmi.
 16. **`TroubleTicket` (`trouble_tickets`)**: Entitas pelaporan kendala teknis sistem dan sengketa ketidaksesuaian data medis dari pengguna ke regulator.
 17. **`Session` (`sessions`)** *(ditambahkan pada Fase 1 — migrasi `20261126011004_add_persistent_sessions`)*: Entitas penyimpanan token sesi autentikasi HTTP-Only secara persisten di PostgreSQL (beserta `payload` JSON, `expiresAt`, dan status pencabutan `isRevoked`) agar sesi bertahan pasca-restart server dan mendukung invalidasi instan.
+18. **`Referral` (`referrals`)** *(ditambahkan pada `v0.3.6` — migrasi `20261210070000_add_referrals_table`, beserta enum `ReferralUrgency` & `ReferralStatus`)*: Entitas surat rujukan digital lintas faskes yang menggantikan penyimpanan `localStorage` lama pada `/staf/rujukan` dan `/nakes/rujukan`. Mengikat pasien, faskes asal, faskes tujuan, dokter perujuk, dan berkas rekam medis pendukung dengan transisi status `ISSUED -> ACCEPTED -> COMPLETED` (atau `CANCELLED`) serta *auto-consent* faskes tujuan.
 
 ---
 
@@ -56,6 +57,10 @@ Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **17
 | `users` | Mengajukan berkas e-KYD | `kyd_submissions` | 1 : 0..N | ON DELETE CASCADE |
 | `users` | Mengirimkan laporan kendala data | `trouble_tickets` | 1 : 0..N | ON DELETE SET NULL |
 | `users` | Memiliki sesi autentikasi HTTP-Only persisten | `sessions` | 1 : 0..N | ON DELETE CASCADE |
+| `patients` | Dirujuk lintas fasilitas kesehatan | `referrals` | 1 : 0..N | ON DELETE RESTRICT |
+| `faskes` | Menerbitkan / menerima surat rujukan | `referrals` | 1 : 0..N | ON DELETE RESTRICT |
+| `doctors` | Menerbitkan surat rujukan medis | `referrals` | 1 : 0..N | ON DELETE RESTRICT |
+| `medical_records` | Menjadi berkas klinis rujukan | `referrals` | 0..1 : 0..N | ON DELETE SET NULL |
 
 ---
 
@@ -80,6 +85,7 @@ Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **17
 | `kyd_submissions` | `id` | `VARCHAR(32)` (`KYD-xxx`) | `user_id` | `users(id)` |
 | `trouble_tickets` | `id` | `VARCHAR(32)` (`TCK-xxx`) | `reporter_id`, `faskes_id` | `users(id)`, `faskes(id)` |
 | `sessions` | `token` | `VARCHAR(64)` (CSPRNG UUID) | `user_id` | `users(id)` |
+| `referrals` | `id` | `VARCHAR(32)` (`REF-xxxx-xxx`) | `patient_id`, `from_faskes_id`, `to_faskes_id`, `doctor_id`, `medical_record_id` | `patients(id)`, `faskes(id)`, `faskes(id)`, `doctors(id)`, `medical_records(id)` |
 
 ---
 

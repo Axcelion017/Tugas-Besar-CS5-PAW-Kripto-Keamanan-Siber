@@ -53,10 +53,13 @@ function VerifikasiPendingContent() {
 
 export default function VerifikasiPendingPage() {
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 font-sans text-slate-800 antialiased">
+    <main
+      id="main-content"
+      className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4 font-sans text-slate-800 antialiased"
+    >
       <Suspense fallback={<div className="text-slate-500 text-sm">Memuat status pendaftaran...</div>}>
         <VerifikasiPendingContent />
       </Suspense>
-    </div>
+    </main>
   );
 }

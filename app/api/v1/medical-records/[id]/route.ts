@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/prisma";
 import { extractRequestMeta, requireApiSession } from "@/lib/api/auth";
 import {
   jsonOk,
+  methodNotAllowedProblem,
   prismaErrorToProblem,
   problemResponse,
   validatePathId,
@@ -163,4 +164,28 @@ export async function GET(request: NextRequest, context: RouteParams) {
   } catch (error) {
     return prismaErrorToProblem(error, instance, "Rekam Medis");
   }
+}
+
+/**
+ * PUT /api/v1/medical-records/[id]
+ * Ditolak secara tegas (405 Method Not Allowed) demi sifat immutable medikolegal Permenkes 24/2022.
+ */
+export async function PUT(request: NextRequest) {
+  return methodNotAllowedProblem(
+    ["GET"],
+    request.nextUrl.pathname,
+    "Rekam medis bersifat immutable (Permenkes RI No. 24/2022). Gunakan POST /api/v1/medical-records/{id}/addenda untuk mencatat revisi bertingkat."
+  );
+}
+
+/**
+ * DELETE /api/v1/medical-records/[id]
+ * Ditolak secara tegas (405 Method Not Allowed) demi kewajiban retensi medikolegal 25 tahun.
+ */
+export async function DELETE(request: NextRequest) {
+  return methodNotAllowedProblem(
+    ["GET"],
+    request.nextUrl.pathname,
+    "Penghapusan rekam medis dilarang secara hukum (Permenkes RI No. 24/2022). Gunakan POST /api/v1/medical-records/{id}/addenda untuk koreksi."
+  );
 }

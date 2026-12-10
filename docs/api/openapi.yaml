@@ -1,16 +1,19 @@
 openapi: 3.1.0
 info:
-  title: JagaMedis REST API v1 — Master Faskes & Layanan Cuaca
-  version: 0.3.5
-  summary: Kontrak REST API v1 untuk manajemen Master Faskes serta konsumsi layanan cuaca eksternal (Open-Meteo) pada JagaMedis HIS.
+  title: JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR
+  version: 0.3.6
+  summary: >-
+    Kontrak lengkap REST API v1 (33 Route Handlers) pada JagaMedis HIS mencakup Autentikasi Sesi,
+    Master Faskes & Dokter, Layanan Cuaca, Kunjungan & Triase, Rekam Medis Zero-Knowledge AEAD+HKDF,
+    Lampiran Citra Biner, Sync Outbox PWA, Profil Pasien & Keluarga, Consent & Break-Glass IGD,
+    Rujukan Lintas Faskes PostgreSQL, Verifikasi e-KYC/e-KYD, Audit SIEM, Tiket Kendala, dan OpenAPI JSON.
   description: >-
-    Spesifikasi OpenAPI 3.1.0 untuk 7 operasi aktual di bawah `/api/v1` (6 operasi domain Master Faskes
-    dan 1 operasi layanan cuaca eksternal `GET /cuaca`) pada JagaMedis (Next.js 16 App Router,
-    Cache Components, Prisma 7 PostgreSQL, Zod v4).
+    Spesifikasi OpenAPI 3.1.0 untuk seluruh 33 Route Handlers aktual di bawah `/api/v1/*` pada JagaMedis
+    (Next.js 16 App Router, Cache Components, Prisma 7 PostgreSQL 18 model, Zod v4, W3C Web Crypto).
     Seluruh respons galat mengikuti RFC 9457 (`application/problem+json`).
-    Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /cuaca`) dapat diakses tanpa sesi,
-    sedangkan operasi mutasi (`POST`, `PATCH`, `DELETE`) memerlukan sesi peran `admin` melalui cookie
-    HTTP-Only `resilio_session_token`.
+    Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /faskes/{id}/doctors`, `GET /cuaca`,
+    `GET /openapi.json`) dapat diakses tanpa sesi, sedangkan operasi terproteksi memerlukan cookie
+    HTTP-Only `resilio_session_token` yang diverifikasi terhadap tabel PostgreSQL `sessions`.
   license:
     name: MIT
     identifier: MIT
@@ -22,12 +25,115 @@ servers:
 security: []
 
 tags:
+  - name: Auth
+    description: Autentikasi sesi persisten PostgreSQL & cookie HTTP-Only dengan rate limiting 429 dan proteksi anti-enumeration CWE-204.
   - name: Faskes
-    description: Direktori nasional fasilitas pelayanan kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas) serta kontrol isolasi siber (kill-switch).
+    description: Direktori nasional fasilitas pelayanan kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas), daftar dokter praktik, serta kontrol isolasi siber (kill-switch).
   - name: Cuaca
     description: Konsumsi layanan cuaca eksternal (Open-Meteo) secara aman melalui server proxy JagaMedis.
+  - name: Appointments
+    description: Pemesanan antrean, jadwal ulang tervalidasi Zod, check-in loket, triase tanda vital idempoten, dan penugasan DPJP berbasis PIN 6-digit.
+  - name: MedicalRecords
+    description: Rekam medis elektronik terenkripsi AEAD+HKDF+Web Crypto HMAC, addendum immutable (Permenkes No. 24/2022), dan lampiran citra medis biner.
+  - name: Sync
+    description: Sinkronisasi antrean luring PWA IndexedDB dengan verifikasi integritas kriptografi dan blokir karantina faskes.
+  - name: Patients
+    description: Profil mandiri pasien serta pengelolaan anggota keluarga tanggungan (Family Proxy) anti-BOLA.
+  - name: Consent
+    description: Kedaulatan izin akses rekam medis UU PDP (1-Click Revoke) serta protokol darurat Break-Glass IGD.
+  - name: Referrals
+    description: Siklus surat rujukan digital lintas fasilitas kesehatan persisten di PostgreSQL.
+  - name: Verifications
+    description: Antrean dan keputusan verifikasi identitas pasien (e-KYC) serta lisensi dokter STR/SIP (e-KYD).
+  - name: AuditLogs
+    description: Audit trail pribadi pasien dan umpan forensik SIEM global dengan digest integritas SHA-256.
+  - name: TroubleTickets
+    description: Pelaporan dan resolusi kendala teknis non-medis berprinsip Zero-Knowledge Observability.
+  - name: Meta
+    description: Endpoint dokumen spesifikasi OpenAPI 3.1.0 dinamis.
 
 paths:
+  /auth/session:
+    get:
+      tags:
+        - Auth
+      summary: Periksa sesi autentikasi aktif
+      description: >-
+        Memverifikasi cookie HTTP-Only `resilio_session_token` terhadap tabel PostgreSQL `sessions`
+        dan mengembalikan profil sesi aktif tanpa membocorkan kredensial sensitif.
+      operationId: getAuthSession
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Sesi aktif valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - Auth
+      summary: Autentikasi kredensial Bcrypt dan terbitkan cookie sesi HTTP-Only
+      description: >-
+        Memvalidasi kredensial pengguna terhadap hash Bcrypt PostgreSQL, menerapkan sliding-window
+        rate limiter (429 + header Retry-After), serta menyeragamkan galat login (CWE-204).
+      operationId: createAuthSession
+      requestBody:
+        required: true
+        description: Kredensial masuk pengguna (`identifier` / `username` dan `password`).
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - password
+              properties:
+                identifier:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+                  minLength: 6
+      responses:
+        "200":
+          description: Autentikasi berhasil dan cookie sesi HTTP-Only diterbitkan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "429":
+          $ref: "#/components/responses/RateLimitedProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    delete:
+      tags:
+        - Auth
+      summary: Cabut sesi aktif di PostgreSQL dan hapus cookie
+      description: Menandai sesi sebagai dicabut pada tabel `sessions` dan menghapus cookie `resilio_session_token`.
+      operationId: deleteAuthSession
+      responses:
+        "200":
+          description: Logout berhasil dan sesi dicabut.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
   /faskes:
     get:
       tags:
@@ -233,6 +339,34 @@ paths:
         "500":
           $ref: "#/components/responses/InternalErrorProblem"
 
+  /faskes/{id}/doctors:
+    parameters:
+      - $ref: "#/components/parameters/FaskesIdPath"
+    get:
+      tags:
+        - Faskes
+      summary: Ambil daftar dokter praktik pada satu fasilitas kesehatan
+      description: >-
+        Mengambil koleksi dokter yang berpraktik pada faskes terkait dengan dukungan filter
+        spesialisasi/status aktif serta pagination.
+      operationId: listFaskesDoctors
+      parameters:
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Daftar dokter faskes berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
   /faskes/{id}/quarantine:
     parameters:
       - $ref: "#/components/parameters/FaskesIdPath"
@@ -302,6 +436,1266 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailableProblem"
 
+  /appointments:
+    get:
+      tags:
+        - Appointments
+      summary: Ambil daftar antrean kunjungan sesuai cakupan peran
+      description: Mengembalikan antrean kunjungan yang disaring secara ketat berdasarkan peran dan kepemilikan sesi.
+      operationId: listAppointments
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar antrean kunjungan berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - Appointments
+      summary: Buat jadwal kunjungan baru beserta PIN persetujuan 6-digit
+      description: >-
+        Mendaftarkan antrean kunjungan baru setelah memvalidasi kalender nyata, tanggal tidak di masa lalu,
+        jam operasional (07:00-21:00), serta status aktif faskes.
+      operationId: createAppointment
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload pemesanan antrean kunjungan.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Antrean kunjungan berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /appointments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - Appointments
+      summary: Ambil detail satu antrean kunjungan (Anti-BOLA)
+      description: Mengembalikan detail antrean kunjungan jika sesi memiliki hak akses yang sah.
+      operationId: getAppointmentById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Detail antrean ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    patch:
+      tags:
+        - Appointments
+      summary: Ubah jadwal antrean (reschedule) dengan validasi tanggal dan jam Zod
+      description: >-
+        Memperbarui tanggal, jam praktik, atau keluhan antrean setelah validasi sisi server Zod
+        terhadap kalender nyata, larangan tanggal lampau, dan rentang jam operasional 07:00-21:00.
+      operationId: updateAppointment
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload pembaruan jadwal antrean.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Jadwal antrean berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    delete:
+      tags:
+        - Appointments
+      summary: Batalkan antrean kunjungan yang belum selesai diperiksa
+      description: Menghapus antrean yang belum berstatus selesai/sedang diperiksa dengan verifikasi kepemilikan.
+      operationId: deleteAppointment
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Antrean kunjungan berhasil dibatalkan.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /appointments/{id}/check-in:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    post:
+      tags:
+        - Appointments
+      summary: Proses check-in kedatangan pasien di loket admisi
+      description: Mengubah status antrean dari `PENDING_ARRIVAL` menjadi `WAITING_TRIAGE` oleh staf faskes atau admin.
+      operationId: checkInAppointment
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Check-in pasien berhasil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /appointments/{id}/triage:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    put:
+      tags:
+        - Appointments
+      summary: Simpan atau perbarui pengkajian triase tanda vital secara idempoten
+      description: Mencatat tanda vital fisiologis dan level triase (HIJAU/KUNING/MERAH) dalam transaksi atomik.
+      operationId: upsertAppointmentTriage
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload tanda vital dan tingkat kegawatan triase.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Pengkajian triase berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /appointments/{id}/assign-dpjp:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    post:
+      tags:
+        - Appointments
+      summary: Tugaskan dokter DPJP setelah verifikasi PIN 6-digit pasien
+      description: Menerbitkan tiket `ActiveEncounter` bagi dokter DPJP bila PIN persetujuan pasien cocok.
+      operationId: assignAppointmentDpjp
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload ID dokter DPJP dan PIN persetujuan 6-digit.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Penugasan DPJP berhasil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /medical-records:
+    get:
+      tags:
+        - MedicalRecords
+      summary: Ambil daftar rekam medis terenkripsi sesuai hak akses RBAC
+      description: Mengembalikan daftar ciphertext RME yang sah diakses oleh pasien pemilik, dokter berizin, atau admin metadata.
+      operationId: listMedicalRecords
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar rekam medis berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - MedicalRecords
+      summary: Simpan rekam medis terenkripsi HKDF+AEAD+Web Crypto HMAC (nakes)
+      description: Menyimpan payload RME terenkripsi beserta IV 96-bit dan digest HMAC-SHA256 setelah pemeriksaan otorisasi dan integritas.
+      operationId: createMedicalRecord
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload ciphertext rekam medis dan metadata klinis.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Rekam medis terenkripsi berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /medical-records/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - MedicalRecords
+      summary: Ambil detail satu rekam medis terenkripsi (Anti-BOLA)
+      description: Mengembalikan detail RME terenkripsi bagi pemilik sah atau dokter dengan consent/encounter aktif.
+      operationId: getMedicalRecordById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Detail rekam medis ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    put:
+      tags:
+        - MedicalRecords
+      summary: Ditolak 405 — Rekam medis bersifat immutable (Permenkes No. 24/2022)
+      description: >-
+        Menolak mutasi timpa langsung pada rekam medis yang telah disahkan.
+        Koreksi klinis wajib dibuat melalui `POST /api/v1/medical-records/{id}/addenda`.
+      operationId: rejectPutMedicalRecord
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowedProblem"
+    delete:
+      tags:
+        - MedicalRecords
+      summary: Ditolak 405 — Penghapusan RME dilarang (Permenkes No. 24/2022)
+      description: Menolak penghapusan berkas rekam medis elektronik demi kepatuhan retensi medikolegal.
+      operationId: rejectDeleteMedicalRecord
+      responses:
+        "405":
+          $ref: "#/components/responses/MethodNotAllowedProblem"
+
+  /medical-records/{id}/addenda:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    post:
+      tags:
+        - MedicalRecords
+      summary: Buat addendum revisi bertingkat (version + 1) terenkripsi AEAD+HMAC
+      description: Menambahkan berkas koreksi medikolegal yang menunjuk ke `parentRecordId` tanpa mengubah berkas induk.
+      operationId: createMedicalRecordAddendum
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload addendum RME terenkripsi dan alasan koreksi klinis.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Addendum rekam medis berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /medical-records/{id}/attachments:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - MedicalRecords
+      summary: Ambil daftar lampiran citra medis terenkripsi pada RME terkait
+      description: Mengembalikan daftar metadata dan ciphertext lampiran citra medis dengan proteksi Anti-BOLA.
+      operationId: listMedicalRecordAttachments
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar lampiran citra medis berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - MedicalRecords
+      summary: Unggah lampiran citra medis biner terenkripsi HKDF+AES-256-GCM+HMAC
+      description: Menyimpan citra radiologi/lab/USG terenkripsi dengan validasi heksadesimal ketat dan otorisasi nakes.
+      operationId: uploadMedicalRecordAttachment
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload ciphertext citra medis, IV 96-bit, dan digest HMAC-SHA256.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Lampiran citra medis berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /attachments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - MedicalRecords
+      summary: Unduh satu lampiran citra medis terenkripsi (Anti-BOLA)
+      description: Mengambil satu berkas citra medis terenkripsi setelah memverifikasi kepemilikan pasien atau izin dokter.
+      operationId: getAttachmentById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Lampiran citra medis ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /sync/outbox:
+    post:
+      tags:
+        - Sync
+      summary: Sinkronisasi antrean luring PWA IndexedDB ke PostgreSQL
+      description: >-
+        Memproses batch berkas RME dari antrean offline IndexedDB setelah memeriksa status karantina faskes
+        dan memverifikasi format kriptografi AEAD+HMAC.
+      operationId: syncOfflineOutbox
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload item antrean sinkronisasi offline terenkripsi.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Antrean luring berhasil disinkronkan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /patients/me:
+    get:
+      tags:
+        - Patients
+      summary: Ambil profil mandiri pasien yang sedang masuk
+      description: Mengambil profil demografi, kontak darurat, golongan darah, dan daftar alergi pasien aktif.
+      operationId: getMyPatientProfile
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Profil mandiri pasien berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    patch:
+      tags:
+        - Patients
+      summary: Perbarui biodata mandiri, kontak darurat, dan alergi pasien
+      description: Memperbarui field profil mandiri yang diizinkan untuk pasien terautentikasi.
+      operationId: updateMyPatientProfile
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Field pembaruan profil pasien mandiri.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Profil mandiri pasien berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /patients/me/family-members:
+    get:
+      tags:
+        - Patients
+      summary: Ambil daftar anggota keluarga tanggungan (Family Proxy)
+      description: Mengambil seluruh tanggungan keluarga milik pasien yang sedang terautentikasi.
+      operationId: listMyFamilyMembers
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar anggota keluarga berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - Patients
+      summary: Tambah anggota keluarga tanggungan baru
+      description: Mendaftarkan anggota keluarga baru di bawah perwalian akun pasien aktif.
+      operationId: createMyFamilyMember
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload data anggota keluarga baru.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Anggota keluarga berhasil ditambahkan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /patients/me/family-members/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    patch:
+      tags:
+        - Patients
+      summary: Perbarui data anggota keluarga (Anti-BOLA)
+      description: Memperbarui data tanggungan keluarga jika dimiliki oleh pasien yang sedang masuk.
+      operationId: updateMyFamilyMember
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Field pembaruan data anggota keluarga.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Data anggota keluarga berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    delete:
+      tags:
+        - Patients
+      summary: Hapus data anggota keluarga (Anti-BOLA)
+      description: Menghapus profil anggota keluarga yang dimiliki pasien aktif.
+      operationId: deleteMyFamilyMember
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Data anggota keluarga berhasil dihapus.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /access-grants:
+    get:
+      tags:
+        - Consent
+      summary: Ambil daftar izin akses RME (Consent UU PDP)
+      description: Mengembalikan daftar izin akses aktif maupun dicabut milik pasien atau pengawasan admin.
+      operationId: listAccessGrants
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar izin akses berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - Consent
+      summary: Terbitkan izin akses RME baru kepada dokter atau faskes
+      description: Menerbitkan izin akses berbatas waktu atas rekam medis milik pasien aktif.
+      operationId: createAccessGrant
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload entitas penerima izin, lingkup, dan durasi berlaku.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Izin akses berhasil diterbitkan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /access-grants/{id}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    post:
+      tags:
+        - Consent
+      summary: Cabut izin akses RME seketika (1-Click Revoke)
+      description: Menandai izin akses sebagai dicabut dan mencatat jejak audit `REVOKE_CONSENT`.
+      operationId: revokeAccessGrant
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Izin akses berhasil dicabut.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /break-glass:
+    post:
+      tags:
+        - Consent
+      summary: Aktifkan protokol darurat IGD Break-Glass + alarm SIEM CRITICAL
+      description: >-
+        Menerbitkan akses darurat sementara 12 jam untuk dokter IGD saat pasien tidak sadar
+        dengan indikasi klinis wajib serta memicu log audit `BREAK_GLASS` ber-severity `CRITICAL`.
+      operationId: triggerBreakGlassAccess
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload ID pasien dan alasan klinis kedaruratan IGD.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Akses darurat Break-Glass aktif dan alarm SIEM tercatat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /referrals:
+    get:
+      tags:
+        - Referrals
+      summary: Ambil daftar surat rujukan lintas faskes (PostgreSQL)
+      description: Mengembalikan daftar surat rujukan yang disaring sesuai peran pasien, staf faskes, dokter, atau admin.
+      operationId: listReferrals
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar surat rujukan berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - Referrals
+      summary: Terbitkan surat rujukan digital lintas faskes + auto-consent
+      description: Menyimpan surat rujukan ke tabel PostgreSQL `referrals` sekaligus menerbitkan izin akses faskes tujuan.
+      operationId: createReferral
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload surat rujukan pasien menuju faskes tujuan.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Surat rujukan berhasil diterbitkan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /referrals/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - Referrals
+      summary: Ambil detail satu surat rujukan (Anti-BOLA)
+      description: Mengembalikan detail surat rujukan apabila sesi termasuk pihak berwenang.
+      operationId: getReferralById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Detail surat rujukan ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    patch:
+      tags:
+        - Referrals
+      summary: Perbarui status siklus surat rujukan (ACCEPTED/COMPLETED/CANCELLED)
+      description: Memvalidasi transisi status surat rujukan secara ketat pada basis data PostgreSQL.
+      operationId: updateReferralStatus
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload status baru surat rujukan dan catatan opsional.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Status surat rujukan berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /verifications/kyc:
+    get:
+      tags:
+        - Verifications
+      summary: Ambil antrean pengajuan verifikasi identitas e-KYC pasien (admin)
+      description: Mengembalikan daftar antrean e-KYC pasien untuk ditinjau regulator admin.
+      operationId: listKycVerifications
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Antrean e-KYC berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /verifications/kyc/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    patch:
+      tags:
+        - Verifications
+      summary: Tetapkan keputusan verifikasi e-KYC pasien secara atomik (admin)
+      description: Menyetujui (`VERIFIED`) atau menolak (`REJECTED` dengan alasan wajib) pengajuan e-KYC pasien.
+      operationId: decideKycVerification
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Keputusan verifikasi e-KYC dan alasan penolakan jika ditolak.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Keputusan verifikasi e-KYC berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /verifications/kyd:
+    get:
+      tags:
+        - Verifications
+      summary: Ambil antrean verifikasi lisensi dokter STR/SIP e-KYD (admin)
+      description: Mengembalikan daftar antrean e-KYD tenaga medis untuk diverifikasi regulator admin.
+      operationId: listKydVerifications
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Antrean e-KYD berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /verifications/kyd/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    patch:
+      tags:
+        - Verifications
+      summary: Tetapkan keputusan verifikasi e-KYD dokter secara atomik (admin)
+      description: Menyetujui (`VERIFIED`) atau menolak (`REJECTED` dengan alasan wajib) lisensi STR/SIP dokter.
+      operationId: decideKydVerification
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Keputusan verifikasi e-KYD dan alasan penolakan jika ditolak.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Keputusan verifikasi e-KYD berhasil disimpan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /audit-logs:
+    get:
+      tags:
+        - AuditLogs
+      summary: Ambil audit trail pribadi pasien atau umpan SIEM global tamper-evident
+      description: >-
+        Pasien hanya menerima riwayat akses atas datanya sendiri; Admin menerima umpan SIEM global
+        beserta field `integrityDigestSha256` untuk pembuktian keutuhan ekspor audit.
+      operationId: listAuditLogs
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar log audit berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /trouble-tickets:
+    get:
+      tags:
+        - TroubleTickets
+      summary: Ambil daftar tiket kendala teknis sesuai cakupan peran
+      description: Mengembalikan daftar tiket kendala milik pelapor atau seluruh tiket untuk admin regulator.
+      operationId: listTroubleTickets
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar tiket kendala berhasil diambil.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    post:
+      tags:
+        - TroubleTickets
+      summary: Buat tiket kendala teknis baru
+      description: Menyimpan laporan kendala teknis non-medis ke PostgreSQL untuk ditangani admin.
+      operationId: createTroubleTicket
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload tiket kendala baru.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Tiket kendala berhasil dibuat.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /trouble-tickets/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceIdPath"
+    get:
+      tags:
+        - TroubleTickets
+      summary: Ambil detail satu tiket kendala (Anti-BOLA)
+      description: Mengembalikan detail tiket kendala untuk pelapor pemilik atau admin.
+      operationId: getTroubleTicketById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Detail tiket kendala ditemukan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    patch:
+      tags:
+        - TroubleTickets
+      summary: Perbarui status dan catatan resolusi tiket kendala (admin)
+      description: Mengubah status tiket kendala (`OPEN`/`IN_PROGRESS`/`RESOLVED`) oleh regulator admin.
+      operationId: updateTroubleTicketStatus
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: Payload status baru tiket kendala.
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Status tiket kendala berhasil diperbarui.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericDataResponse"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+    delete:
+      tags:
+        - TroubleTickets
+      summary: Hapus tiket kendala berstatus OPEN
+      description: Menghapus tiket kendala yang masih berstatus `OPEN` oleh pelapor pemilik atau admin.
+      operationId: deleteTroubleTicket
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Tiket kendala berhasil dihapus.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+        "500":
+          $ref: "#/components/responses/InternalErrorProblem"
+
+  /openapi.json:
+    get:
+      tags:
+        - Meta
+      summary: Ambil dokumen spesifikasi OpenAPI 3.1.0 dalam format JSON
+      description: Mengembalikan spesifikasi OpenAPI 3.1.0 lengkap untuk seluruh endpoint `/api/v1/*` JagaMedis.
+      operationId: getOpenApiSpec
+      responses:
+        "200":
+          description: Dokumen OpenAPI 3.1.0 JSON berhasil diambil.
+          content:
+            application/json:
+              schema:
+                type: object
+
 components:
   securitySchemes:
     sessionCookie:
@@ -325,6 +1719,21 @@ components:
         pattern: "^[A-Za-z0-9_-]{3,36}$"
         examples:
           - FAS-01
+
+    ResourceIdPath:
+      name: id
+      in: path
+      required: true
+      description: >-
+        Pengenal unik resource dinamis (divalidasi oleh `PathIdSchema`:
+        3-36 karakter alfanumerik, `-`, atau `_`).
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 36
+        pattern: "^[A-Za-z0-9_-]{3,36}$"
+        examples:
+          - APT-2026-001
 
     PageQuery:
       name: page
@@ -740,6 +2149,16 @@ components:
           examples:
             - "2026-10-16T15:30"
 
+    GenericDataResponse:
+      type: object
+      description: Amplop respons JSON sukses standar JagaMedis API v1 (`{ data, meta? }`).
+      properties:
+        data:
+          description: Muatan data hasil operasi (objek tunggal atau larik).
+        meta:
+          type: object
+          description: Metadata opsional seperti pagination atau digest integritas audit.
+
     ProblemFieldError:
       type: object
       additionalProperties: false
@@ -822,7 +2241,14 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
     NotFoundProblem:
-      description: Resource faskes dengan ID yang diminta tidak ditemukan.
+      description: Resource dengan ID yang diminta tidak ditemukan.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    MethodNotAllowedProblem:
+      description: Metode HTTP dilarang secara eksplisit pada resource immutable (misal PUT/DELETE RME).
       content:
         application/problem+json:
           schema:
@@ -830,14 +2256,21 @@ components:
 
     ConflictProblem:
       description: >-
-        Konflik integritas data (duplikasi `kodeFaskes`/`id` atau larangan hapus relasi `onDelete: Restrict`).
+        Konflik integritas data (duplikasi `kodeFaskes`/`id`, larangan hapus relasi `onDelete: Restrict`, atau transisi status ilegal).
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetails"
 
     ValidationErrorProblem:
-      description: Payload JSON valid secara sintaksis tetapi melanggar skema validasi Zod v4.
+      description: Payload JSON valid secara sintaksis tetapi melanggar skema validasi Zod v4 atau verifikasi kriptografi AEAD/HMAC.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+    RateLimitedProblem:
+      description: Batas percobaan login sliding-window terlampaui (429 Too Many Requests disertai header Retry-After).
       content:
         application/problem+json:
           schema:

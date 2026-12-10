@@ -159,10 +159,11 @@ export default function MasterFaskesAdminPage() {
 
         <form onSubmit={handleAddFaskes} className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="admin-faskes-nama" className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Nama Fasilitas Kesehatan *
             </label>
             <input
+              id="admin-faskes-nama"
               type="text"
               required
               value={namaBaru}
@@ -173,10 +174,11 @@ export default function MasterFaskesAdminPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="admin-faskes-tipe" className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Tipe Fasilitas
             </label>
             <select
+              id="admin-faskes-tipe"
               value={tipeBaru}
               onChange={(e) =>
                 setTipeBaru(
@@ -192,10 +194,11 @@ export default function MasterFaskesAdminPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="admin-faskes-kota" className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Kota / Kabupaten
             </label>
             <input
+              id="admin-faskes-kota"
               type="text"
               required
               value={kotaBaru}
@@ -205,10 +208,11 @@ export default function MasterFaskesAdminPage() {
           </div>
 
           <div className="md:col-span-2">
-            <label className="block text-xs font-bold text-slate-600 uppercase mb-1">
+            <label htmlFor="admin-faskes-alamat" className="block text-xs font-bold text-slate-600 uppercase mb-1">
               Alamat Lengkap
             </label>
             <input
+              id="admin-faskes-alamat"
               type="text"
               value={alamatBaru}
               onChange={(e) => setAlamatBaru(e.target.value)}

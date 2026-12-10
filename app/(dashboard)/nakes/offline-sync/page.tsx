@@ -37,7 +37,7 @@ export default function OfflineSyncPage() {
     setNotice(null);
 
     try {
-      const response = await fetch("/api/sync/outbox", {
+      const response = await fetch("/api/v1/sync/outbox", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -56,18 +56,19 @@ export default function OfflineSyncPage() {
         }),
       });
 
-      const data = await response.json();
-      if (!response.ok && !Array.isArray(data.results)) {
-        setNotice({
-          type: "err",
-          text: data.message || `Sinkronisasi ditolak server (HTTP ${response.status}).`,
-        });
-        setSyncLogs([`[GAGAL HTTP ${response.status}] ${data.message || "Gagal menyinkronkan outbox."}`]);
+      const body = await response.json();
+      const syncPayload = body.data ?? body;
+      const resultsList = Array.isArray(syncPayload?.results) ? syncPayload.results : null;
+
+      if (!response.ok && !resultsList) {
+        const errText = body.detail || body.message || `Sinkronisasi ditolak server (HTTP ${response.status}).`;
+        setNotice({ type: "err", text: errText });
+        setSyncLogs([`[GAGAL HTTP ${response.status}] ${errText}`]);
         return;
       }
 
       const logs: string[] = [];
-      for (const res of (data.results || []) as Array<{
+      for (const res of (resultsList || []) as Array<{
         recordId: string;
         status: "SYNCED" | "ALREADY_EXISTS" | "REJECTED";
         reason?: string;
@@ -89,16 +90,16 @@ export default function OfflineSyncPage() {
       setSyncLogs(logs);
       await loadQueue();
       setNotice({
-        type: data.rejectedCount > 0 ? "err" : "ok",
-        text: `Sinkronisasi selesai: ${data.syncedCount || 0} berkas tersimpan ke PostgreSQL, ${
-          data.rejectedCount || 0
+        type: (syncPayload.rejectedCount || 0) > 0 ? "err" : "ok",
+        text: `Sinkronisasi selesai: ${syncPayload.syncedCount || 0} berkas tersimpan ke PostgreSQL, ${
+          syncPayload.rejectedCount || 0
         } ditolak.`,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Koneksi ke server pusat terputus";
       setNotice({
         type: "err",
-        text: `Tidak dapat menghubungi /api/sync/outbox: ${msg}. Data tetap aman di IndexedDB lokal.`,
+        text: `Tidak dapat menghubungi /api/v1/sync/outbox: ${msg}. Data tetap aman di IndexedDB lokal.`,
       });
     } finally {
       setIsSyncing(false);

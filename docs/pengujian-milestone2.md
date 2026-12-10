@@ -73,6 +73,17 @@ Sesuai ketentuan tugas, sistem menerapkan validasi sisi server (*Server-Side Val
 - **Pesan Galat pada Field**:  
   `"Keluhan awal minimal 5 karakter untuk referensi dokter."`
 
+### Bukti 4: Penolakan Perubahan Jadwal (Reschedule) Tanggal/Waktu Tidak Valid di Server
+- **Formulir & API Terkait**: Ubah Jadwal Antrean (`/pasien/booking` $\rightarrow$ `updateAppointmentDetailsServerAction` di `features/appointments/reschedule-actions.ts`) dan `PATCH /api/v1/appointments/[id]`.
+- **Skema Zod**: `RescheduleAppointmentSchema` (`lib/validations/patient.ts`) & `UpdateAppointmentApiSchema` (`lib/validations/api/faskes-appointments.ts`) menggunakan `FutureOrTodayAppointmentDateSchema` (validasi kalender nyata + larangan tanggal lampau WIB) dan `AppointmentTimeSchema` (`HH:MM` / `HH:MM WIB` dalam jam operasional `07:00`–`21:00`).
+- **Masukan Uji (Bypass Client)**: `tanggal = "2020-01-01"` atau `"2026-02-30"`, `jam = "23:45"`.
+- **Hasil Server**: Server Action dan REST API menolak mutasi ke tabel `appointments` dan mengembalikan `fieldErrors` terstruktur per kolom (`tanggal`, `jam`).
+- **Verifikasi Otomatis**: Tercakup pada `tests/validations.test.ts` (4 skenario khusus perubahan jadwal, lulus via `npx vitest run tests/validations.test.ts`).
+
+### Catatan Aksesibilitas Formulir & Re-Audit Lighthouse (Umpan Balik PAW Tugas 1)
+- Formulir login (`app/(auth)/login/page.tsx`) serta seluruh halaman autentikasi dan dasbor telah menautkan 100% `<label htmlFor>` ke kontrol input dan dibungkus landmark `<main>`.
+- Re-audit Lighthouse Accessibility mandiri oleh mahasiswa (mencatat mode, perangkat, versi Chrome, dan URL halaman) terdokumentasi di [docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](./PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md).
+
 ---
 
 ## 3. Pembuktian Persistensi Data di Basis Data PostgreSQL

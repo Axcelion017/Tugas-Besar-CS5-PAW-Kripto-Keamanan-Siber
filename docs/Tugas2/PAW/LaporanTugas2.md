@@ -172,7 +172,25 @@ Server Actions menerapkan validasi skema Zod v4 di backend. Jika ada pengguna ya
 │ Respon Server: Server Action menolak mutasi ke tabel appointments        │
 │ Pesan Galat  : "Keluhan awal minimal 5 karakter untuk referensi dokter." │
 └──────────────────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────────┐
+│     BUKTI 4: PENOLAKAN PERUBAHAN JADWAL (RESCHEDULE) TIDAK VALID         │
+├──────────────────────────────────────────────────────────────────────────┤
+│ Formulir/API : Reschedule (/pasien/booking) & PATCH /api/v1/appointments │
+│ Skema Zod    : RescheduleAppointmentSchema (lib/validations/patient.ts)  │
+│                & UpdateAppointmentApiSchema (lib/validations/api/*)      │
+│ Input Uji    : tanggal = "2020-01-01" (lampau) / "2026-02-30" (ilegal),  │
+│                jam = "23:45" (di luar jam operasional 07:00-21:00)       │
+│ Respon Server: updateAppointmentDetailsServerAction & PATCH /api/v1/...  │
+│                menolak mutasi sebelum menyentuh PostgreSQL + fieldErrors │
+│ Pesan Galat  : "Tanggal kunjungan tidak boleh di masa lalu." /           │
+│                "Jam praktik harus berada pada rentang 07:00-21:00 WIB."  │
+└──────────────────────────────────────────────────────────────────────────┘
 ```
+
+### Tindak Lanjut Aksesibilitas Formulir (Umpan Balik PAW Tugas 1)
+- Seluruh kontrol input pada formulir masuk (`app/(auth)/login/page.tsx`) serta seluruh halaman autentikasi dan dasbor telah ditautkan eksplisit dengan `<label htmlFor="...">` ke `id` unik, dibungkus landmark `<main id="main-content">`, serta dilengkapi `aria-invalid`, `aria-describedby`, dan `role="alert"`.
+- Prosedur audit ulang **Chrome DevTools Lighthouse Accessibility** (mencatat mode, perangkat, versi Chrome, halaman yang diuji) disiapkan untuk dijalankan langsung oleh mahasiswa pada [docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](../../PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md).
 
 ---
 
@@ -205,7 +223,7 @@ Untuk membuktikan data tersimpan permanen di database fisik (bukan mock memory):
    - Pengguna logout dan cookie sesi dihancurkan.
    - Saat pengguna login kembali, riwayat antrean dan izin akses tetap tampil persisten.
 3. **Uji Idempotensi Seeder Database**:
-   - Perintah `npx prisma db seed` dijalankan berulang kali di terminal; seluruh 17 tabel fisik tetap terisi data terstandarisasi tanpa menghasilkan duplikasi atau *Unique Constraint Violation* karena mengimplementasikan pola klausul **`upsert`**.
+   - Perintah `npx prisma db seed` dijalankan berulang kali di terminal; seluruh **18 model & 16 enum** fisik (termasuk tabel `referrals` yang menggantikan `localStorage` rujukan) tetap terisi data terstandarisasi tanpa menghasilkan duplikasi atau *Unique Constraint Violation* karena mengimplementasikan pola klausul **`upsert`**.
 
 ---
 

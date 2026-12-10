@@ -34,6 +34,7 @@ async function resetProdukTestFaskes() {
 
   await prisma.medicalImage.deleteMany();
   await prisma.medicalRecord.deleteMany();
+  await prisma.referral.deleteMany();
   await prisma.activeEncounter.deleteMany();
   await prisma.triageAssessment.deleteMany();
   await prisma.appointment.deleteMany();

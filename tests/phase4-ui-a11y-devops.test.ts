@@ -102,4 +102,48 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
 
     expect(fs.existsSync(path.join(root, ".env.example"))).toBe(true);
   });
+
+  test("5. Audit Aksesibilitas Label & Landmark (PAW Tugas 1) + Batas Modularitas features/ <= 350 Baris", () => {
+    const loginSrc = fs.readFileSync(path.join(root, "app", "(auth)", "login", "page.tsx"), "utf-8");
+    expect(loginSrc).toContain("<main");
+    expect(loginSrc).toContain('htmlFor="login-identifier"');
+    expect(loginSrc).toContain('id="login-identifier"');
+    expect(loginSrc).toContain('htmlFor="login-password"');
+    expect(loginSrc).toContain('id="login-password"');
+    expect(loginSrc).toContain("aria-invalid");
+    expect(loginSrc).toContain("aria-describedby");
+
+    const tsxFiles = [
+      ...walkSourceFiles(path.join(root, "app")),
+      ...walkSourceFiles(path.join(root, "features")),
+      ...walkSourceFiles(path.join(root, "components")),
+    ].filter((f) => f.endsWith(".tsx"));
+
+    const orphanLabels: string[] = [];
+    const labelBlockRegex = /<label\b([^>]*)>([\s\S]*?)<\/label>/g;
+    for (const file of tsxFiles) {
+      const content = fs.readFileSync(file, "utf-8");
+      let match: RegExpExecArray | null;
+      while ((match = labelBlockRegex.exec(content)) !== null) {
+        const attrs = match[1] || "";
+        const inner = match[2] || "";
+        const hasHtmlFor = /\bhtmlFor\s*=/.test(attrs);
+        const wrapsControl = /<(?:input|select|textarea)\b/.test(inner);
+        if (!hasHtmlFor && !wrapsControl) {
+          orphanLabels.push(path.relative(root, file));
+        }
+      }
+    }
+    expect(orphanLabels).toEqual([]);
+
+    // Verifikasi seluruh modul di features/ mematuhi batas maintainability <= 350 baris
+    const featureFiles = walkSourceFiles(path.join(root, "features"));
+    const oversized = featureFiles
+      .map((f) => ({
+        file: path.relative(root, f),
+        lines: fs.readFileSync(f, "utf-8").split("\n").length,
+      }))
+      .filter((item) => item.lines > 350);
+    expect(oversized).toEqual([]);
+  });
 });

@@ -1,29 +1,34 @@
+// lib/crypto/aes.ts
+// Implementasi AEAD AES-256-GCM (NIST SP 800-38D) untuk payload teks klinis dan citra medis biner.
+// Seluruh validasi heksadesimal menggunakan lib/crypto/hex.ts (Fail-Closed),
+// pemisahan kunci melalui HKDF-SHA256 (lib/crypto/hkdf.ts), dan HMAC melalui Web Crypto (lib/crypto/hmac.ts).
+
+import { bufToHex, hexToBuf, isValidHex } from "./hex";
 import { deriveSubKeysHKDF } from "./hkdf";
+import { generateHMACBytes, verifyHMACBytes } from "./hmac";
 
-// Helper konversi Hex <-> ArrayBuffer
-function hexToBuf(hex: string): Uint8Array {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < hex.length; i += 2) {
-    bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
-  }
-  return bytes;
-}
+const AES_256_KEY_BYTES = 32; // 256-bit
+const AES_GCM_IV_BYTES = 12; // 96-bit CSPRNG IV (NIST SP 800-38D)
+const AES_GCM_MIN_TAG_BYTES = 16; // 128-bit authentication tag
 
-function bufToHex(buf: ArrayBuffer): string {
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-// Fungsi Enkripsi AES-256-GCM dengan dukungan AAD (Authenticated Associated Data)
+/**
+ * Fungsi Enkripsi AES-256-GCM dengan dukungan AAD (Additional Authenticated Data).
+ */
 export async function encryptAES(
   plaintext: string,
   keyHex: string,
   aadText?: string
 ): Promise<{ ciphertext: string; iv: string; aad?: string }> {
+  if (typeof plaintext !== "string") {
+    throw new Error("Plaintext enkripsi AES-256-GCM harus berupa string.");
+  }
+
   const encoder = new TextEncoder();
-  const rawKey = hexToBuf(keyHex);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const rawKey = hexToBuf(keyHex, {
+    exactBytes: AES_256_KEY_BYTES,
+    label: "Kunci AES-256-GCM",
+  });
+  const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -36,7 +41,7 @@ export async function encryptAES(
   const algorithmParams: AesGcmParams = {
     name: "AES-GCM",
     iv: iv as BufferSource,
-    tagLength: 128, // Standard 128-bit authentication tag
+    tagLength: 128,
   };
 
   if (aadText) {
@@ -51,12 +56,14 @@ export async function encryptAES(
 
   return {
     ciphertext: bufToHex(encryptedBuf),
-    iv: bufToHex(iv.buffer),
+    iv: bufToHex(iv),
     aad: aadText,
   };
 }
 
-// Fungsi Dekripsi AES-256-GCM dengan verifikasi AAD
+/**
+ * Fungsi Dekripsi AES-256-GCM dengan validasi heksadesimal ketat dan verifikasi AAD.
+ */
 export async function decryptAES(
   ciphertextHex: string,
   ivHex: string,
@@ -65,9 +72,18 @@ export async function decryptAES(
 ): Promise<string> {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
-  const rawKey = hexToBuf(keyHex);
-  const iv = hexToBuf(ivHex);
-  const ciphertextBuf = hexToBuf(ciphertextHex);
+  const rawKey = hexToBuf(keyHex, {
+    exactBytes: AES_256_KEY_BYTES,
+    label: "Kunci AES-256-GCM",
+  });
+  const iv = hexToBuf(ivHex, {
+    exactBytes: AES_GCM_IV_BYTES,
+    label: "IV 96-bit AES-GCM",
+  });
+  const ciphertextBuf = hexToBuf(ciphertextHex, {
+    minBytes: AES_GCM_MIN_TAG_BYTES,
+    label: "Ciphertext AES-GCM",
+  });
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -97,22 +113,24 @@ export async function decryptAES(
 }
 
 /**
- * Fungsi Enkripsi Berkas Biner (Citra Medis Rontgen / USG / Lab)
- * Mematuhi NIST SP 800-57 & RFC 5869 (Key Separation): sub-kunci AES-GCM dan HMAC-SHA256
- * diturunkan secara independen melalui HKDF sehingga satu kunci tidak pernah dipakai ganda.
+ * Enkripsi berkas biner (citra medis Rontgen/USG/Lab) dengan pemisahan kunci HKDF-SHA256 konsisten:
+ * sub-kunci `encKeyHex` dipakai untuk AES-256-GCM dan sub-kunci `macKeyHex` untuk Web Crypto HMAC-SHA256.
  */
 export async function encryptBinaryAttachment(
   binaryBuffer: ArrayBuffer,
   masterKeyHex: string,
-  aadText?: string
+  aadText?: string,
+  hkdfContextId?: string
 ): Promise<{ ciphertextBuffer: ArrayBuffer; ivHex: string; binaryHmac: string }> {
   const encoder = new TextEncoder();
-  const contextLabel = aadText || "binary-attachment";
+  const contextLabel = hkdfContextId || aadText || "binary-attachment";
   const { encKeyHex, macKeyHex } = await deriveSubKeysHKDF(masterKeyHex, contextLabel);
 
-  const rawEncKey = hexToBuf(encKeyHex);
-  const rawMacKey = hexToBuf(macKeyHex);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const rawEncKey = hexToBuf(encKeyHex, {
+    exactBytes: AES_256_KEY_BYTES,
+    label: "Sub-kunci Enkripsi HKDF",
+  });
+  const iv = crypto.getRandomValues(new Uint8Array(AES_GCM_IV_BYTES));
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -138,74 +156,79 @@ export async function encryptBinaryAttachment(
     binaryBuffer as BufferSource
   );
 
-  // Hitung HMAC-SHA256 integritas biner menggunakan sub-kunci MAC terpisah (HKDF)
-  const hmacKey = await crypto.subtle.importKey(
-    "raw",
-    rawMacKey as BufferSource,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", hmacKey, encryptedBuf as BufferSource);
+  const binaryHmac = await generateHMACBytes(encryptedBuf as BufferSource, macKeyHex);
 
   return {
     ciphertextBuffer: encryptedBuf,
-    ivHex: bufToHex(iv.buffer),
-    binaryHmac: bufToHex(sig),
+    ivHex: bufToHex(iv),
+    binaryHmac,
   };
 }
 
 /**
- * Verifikasi integritas HMAC-SHA256 berkas biner secara constant-time (HKDF MAC Sub-Key).
+ * Verifikasi integritas HMAC-SHA256 berkas biner secara constant-time via W3C Web Crypto API
+ * menggunakan sub-kunci MAC hasil derivasi HKDF.
  */
 export async function verifyBinaryAttachmentHMAC(
   ciphertextBuffer: ArrayBuffer,
   expectedHmacHex: string,
   masterKeyHex: string,
-  aadText?: string
+  aadText?: string,
+  hkdfContextId?: string
 ): Promise<boolean> {
-  if (!expectedHmacHex || !/^[0-9a-fA-F]{64}$/.test(expectedHmacHex)) {
+  if (!isValidHex(expectedHmacHex, 64) || !isValidHex(masterKeyHex, 64)) {
     return false;
   }
 
   try {
-    const contextLabel = aadText || "binary-attachment";
+    const contextLabel = hkdfContextId || aadText || "binary-attachment";
     const { macKeyHex } = await deriveSubKeysHKDF(masterKeyHex, contextLabel);
-    const rawMacKey = hexToBuf(macKeyHex);
-    const expectedSig = hexToBuf(expectedHmacHex);
-
-    const hmacKey = await crypto.subtle.importKey(
-      "raw",
-      rawMacKey as BufferSource,
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["verify"]
-    );
-
-    return await crypto.subtle.verify(
-      "HMAC",
-      hmacKey,
-      expectedSig as BufferSource,
-      ciphertextBuffer as BufferSource
-    );
+    return await verifyHMACBytes(ciphertextBuffer as BufferSource, expectedHmacHex, macKeyHex);
   } catch {
     return false;
   }
 }
 
-// Fungsi Dekripsi Berkas Biner (Citra Medis) dengan sub-kunci enkripsi HKDF terpisah
+/**
+ * Dekripsi berkas biner (citra medis) dengan sub-kunci enkripsi HKDF terpisah.
+ * Bila `options.expectedHmacHex` disertakan, HMAC diverifikasi dulu via Web Crypto (Encrypt-then-MAC).
+ */
 export async function decryptBinaryAttachment(
   ciphertextBuffer: ArrayBuffer,
   ivHex: string,
   masterKeyHex: string,
-  aadText?: string
+  aadText?: string,
+  options?: { expectedHmacHex?: string; hkdfContextId?: string }
 ): Promise<ArrayBuffer> {
-  const encoder = new TextEncoder();
-  const contextLabel = aadText || "binary-attachment";
-  const { encKeyHex } = await deriveSubKeysHKDF(masterKeyHex, contextLabel);
+  if (ciphertextBuffer.byteLength < AES_GCM_MIN_TAG_BYTES) {
+    throw new Error("Ciphertext biner terlalu pendek untuk memuat tag autentikasi AES-GCM 128-bit.");
+  }
 
-  const rawEncKey = hexToBuf(encKeyHex);
-  const iv = hexToBuf(ivHex);
+  const encoder = new TextEncoder();
+  const contextLabel = options?.hkdfContextId || aadText || "binary-attachment";
+
+  if (options?.expectedHmacHex !== undefined) {
+    const hmacValid = await verifyBinaryAttachmentHMAC(
+      ciphertextBuffer,
+      options.expectedHmacHex,
+      masterKeyHex,
+      aadText,
+      contextLabel
+    );
+    if (!hmacValid) {
+      throw new Error("HMAC integritas berkas biner tidak cocok (Fail-Closed).");
+    }
+  }
+
+  const { encKeyHex } = await deriveSubKeysHKDF(masterKeyHex, contextLabel);
+  const rawEncKey = hexToBuf(encKeyHex, {
+    exactBytes: AES_256_KEY_BYTES,
+    label: "Sub-kunci Dekripsi HKDF",
+  });
+  const iv = hexToBuf(ivHex, {
+    exactBytes: AES_GCM_IV_BYTES,
+    label: "IV 96-bit Berkas Biner",
+  });
 
   const cryptoKey = await crypto.subtle.importKey(
     "raw",
@@ -232,7 +255,6 @@ export async function decryptBinaryAttachment(
   );
 }
 
-// Alias fungsi (dideklarasikan SATU KALI saja di bawah agar tidak duplikat)
 export const encrypt = encryptAES;
 export const decrypt = decryptAES;
 export const encryptAES_GCM = encryptAES;

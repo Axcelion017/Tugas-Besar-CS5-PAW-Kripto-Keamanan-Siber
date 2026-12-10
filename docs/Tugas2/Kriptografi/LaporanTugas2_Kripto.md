@@ -3,10 +3,10 @@
 
 - **Mata Kuliah**: Kriptografi (CS5)
 - **Sub-CPMK**: 3 (C3) — Bobot 10% Nilai Akhir
-- **Produk Web**: Resilio-Health — Hospital Information System (HIS) Berdaulat
-- **Tag GitHub**: `v0.2`
+- **Produk Web**: JagaMedis (sebelumnya Resilio-Health) — Hospital Information System (HIS) Berdaulat
+- **Tag GitHub**: `v0.2` (diselaraskan pasca-umpan balik dosen pada `v0.3.6`)
 - **Target Skor**: **100 / 100 Poin (Maksimal di Setiap Kriteria)**
-- **Pustaka Kriptografi**: W3C Web Crypto API (`crypto.subtle`) & RFC 5869 HKDF
+- **Pustaka Kriptografi**: W3C Web Crypto API (`crypto.subtle.encrypt/decrypt`, `crypto.subtle.sign/verify`), Strict Hex Validation (`lib/crypto/hex.ts`), & RFC 5869 HKDF (`lib/crypto/hkdf.ts`)
 
 ---
 
@@ -55,12 +55,16 @@ const algorithmParams: AesGcmParams = {
    - Dibangkitkan baru secara acak menggunakan CSPRNG (`crypto.getRandomValues(new Uint8Array(12))`) **setiap kali fungsi enkripsi dijalankan**.
    - **Bebas dari IV Reuse**: Tidak pernah menggunakan IV statis atau counter terprediksi.
 3. **Additional Authenticated Data (AAD)**:
-   - Mengikat identitas pasien dan faskes pembuat ke dalam proses komputasi tag autentikasi: `PATIENT:{patientId}|FASKES:{faskesId}|YEAR:2026`.
-   - Menjamin *Context Commitment*: Ciphertext pasien A tidak dapat dipindahkan atau disisipkan ke rekam medis pasien B.
-4. **Authentication Tag**: Tag Galois standar **128-bit (16 bytes)** digabungkan di akhir buffer ciphertext.
-5. **Konsistensi Jalur Data**: Mekanisme yang sama diterapkan secara konsisten pada:
-   - Alur pemeriksaan dokter di `/nakes/periksa/[bookingId]`.
-   - Penyimpanan offline di IndexedDB (`resilio_offline_queue`).
+   - Rekam Medis SOAP: `PATIENT:{patientId}|RECORD:{recordId}|V:{version}` (`buildRecordAad` di `features/medical-records/crypto-service.ts`).
+   - Citra Medis Biner: `PATIENT:{patientId}|RECORD:{recordId}|IMG:{imageId}` (`buildAttachmentAad` di `features/medical-records/crypto-service.ts`).
+   - Menjamin *Context Commitment*: Ciphertext pasien A atau versi 1 tidak dapat dipindahkan atau disisipkan ke pasien B maupun versi addendum lain.
+4. **Authentication Tag & Verifikasi Web Crypto HMAC**:
+   - Tag Galois standar **128-bit (16 bytes)** digabungkan di akhir buffer ciphertext; panjang `< 16 byte` ditolak sebelum dekripsi.
+   - Verifikasi integritas HMAC-SHA256 pada payload teks (`verifyHMAC`) maupun biner (`verifyHMACBytes`) di `lib/crypto/hmac.ts` 100% menggunakan **`crypto.subtle.verify("HMAC", ...)`** (*constant-time* anti-CWE-208).
+5. **Konsistensi Jalur Data (Tanpa Fallback Legacy)**: Mekanisme HKDF + AES-256-GCM + Web Crypto HMAC diterapkan secara 100% konsisten (cabang `legacy-aes` dihapus permanen) pada:
+   - Alur pemeriksaan dokter di `/nakes/periksa/[bookingId]` dan addendum di `/nakes/pasien-lookup/[patientId]`.
+   - Enkripsi biner citra medis (`encryptMedicalAttachment` / `decryptMedicalAttachment`) dan seed database (`prisma/seed.ts`).
+   - Penyimpanan offline di IndexedDB (`resilio_offline_db`) dan sinkronisasi via `POST /api/v1/sync/outbox`.
    - Linimasa dan dekripsi mandiri pasien di `/pasien/rekam-medis`.
 
 ---
@@ -74,52 +78,49 @@ const algorithmParams: AesGcmParams = {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
   ```
-- **Penyimpanan di Luar Repositori (*Zero-Knowledge Client-Side*)**:
-  - Kunci enkripsi disimpan di memori peramban pengguna (*Client Session Key*) dan tidak pernah dikirim ke database server atau di-commit ke repositori Git.
-  - Berkas `.env` asli dilindungi oleh aturan `.gitignore`, dan hanya `.env.example` tanpa kredensial rahasia yang tersedia di repositori.
-  - Seluruh pengujian menggunakan kunci dan data sintetis (bebas data pribadi nyata).
+- **Penyimpanan di Luar Repositori & Kepatuhan Data Sintetis**:
+  - Kredensial basis data dan konfigurasi rahasia disimpan pada berkas `.env` yang dikecualikan `.gitignore`; repositori hanya menyimpan `.env.example` tanpa rahasia.
+  - Seluruh akun dan kunci uji pada `prisma/fixtures/demo-users.ts` & `prisma/seed.ts` adalah **100% data sintetis** (zero PII nyata & zero rahasia produksi di Git).
+  - Pada runtime aplikasi, sub-kunci hasil derivasi `HKDF-SHA256` (`encKey` & `macKey`) ditandai `extractable: false` di memori Web Crypto peramban; pembungkusan kunci (*key wrapping* berbasis passphrase `PBKDF2`/`Argon2id` untuk menggantikan kolom sintetis `patients.encryption_key_hex`) dicatat transparan pada roadmap Tahap C (`P-10`).
 
-### 3.2 Pemisahan Kunci Independen per Tujuan melalui HKDF (RFC 5869)
-Sistem menerapkan modul **`lib/crypto/hkdf.ts`** untuk menurunkan dua sub-kunci yang terisolasi secara matematis dari satu Master Key pasien:
-- **`encKey`**: Sub-kunci 256-bit khusus enkripsi AES-256-GCM (Domain info: `"resilio-ehr-aes-encryption"`).
-- **`macKey`**: Sub-kunci 256-bit khusus tanda tangan integritas HMAC-SHA256 (Domain info: `"resilio-ehr-hmac-integrity"`).
-- **Keuntungan Kriptografis**: Jika terjadi kebocoran pada kunci MAC, kunci enkripsi tetap aman dan tidak dapat dibalikkan untuk mendekripsi ciphertext (*Cryptographic Isolation*).
+### 3.2 Pemisahan Kunci Independen per Tujuan melalui HKDF (RFC 5869) Secara Konsisten
+Sistem menerapkan modul **`lib/crypto/hkdf.ts`** (`extractable: false`) untuk menurunkan dua sub-kunci yang terisolasi secara matematis dari satu Master Key pasien di **seluruh** alur SOAP dan citra medis biner (cabang fallback kunci mentah `legacy-aes` telah dihapus permanen):
+- **`encKey`**: Sub-kunci 256-bit khusus enkripsi `AES-256-GCM` (Domain info: `"resilio-ehr-aes-encryption"`).
+- **`macKey`**: Sub-kunci 256-bit khusus tanda tangan integritas `HMAC-SHA256` (Domain info: `"resilio-ehr-hmac-integrity"`).
+- **Keuntungan Kriptografis**: Jika terjadi kebocoran pada kunci MAC, kunci enkripsi tetap aman (*Cryptographic Isolation*, NIST SP 800-57).
 
-### 3.3 Validasi Masukan & Sifat Gagal Tertutup (Fail-Closed)
-- Seluruh masukan teks klinis divalidasi oleh skema tipe aman Zod v4 (`lib/validations/clinical.ts`).
-- Jika data masukan kosong, kunci salah, IV rusak, atau ciphertext mengalami manipulasi 1 bit, sistem secara tegas **melempar pengecualian (throw Error)** dan menghentikan proses tanpa mengembalikan data apa pun (*Fail-Closed*).
+### 3.3 Validasi Masukan Heksadesimal Ketat & Sifat Gagal Tertutup (Fail-Closed)
+- Modul **`lib/crypto/hex.ts`** (`isValidHex`, `assertValidHex`, `hexToBuf`, `bufToHex`) memvalidasi setiap input kunci (64 hex), IV (24 hex), salt, ciphertext (min. 32 hex / 16 byte tag GCM), dan digest HMAC (64 hex) secara ketat terhadap `^[0-9a-fA-F]+$` tanpa whitespace/prefiks `0x` — menghilangkan kerentanan koersi diam-diam `parseInt(..., 16) -> NaN -> 0x00`.
+- Seluruh masukan klinis juga divalidasi oleh skema tipe aman Zod v4 (`lib/validations/clinical.ts`).
+- Jika input heksadesimal cacat, data kosong, kunci salah, IV rusak, ciphertext dimodifikasi 1 bit, atau ciphertext dibuat memakai master key mentah tanpa HKDF, sistem secara tegas **menolak secara gagal tertutup (*Fail-Closed*)** tanpa membocorkan data apa pun.
 
 ---
 
 ## 4. K4 · Skenario Uji dan Respons Kondisi Tidak Sah 
 
-Pengujian otomatis dibangun di berkas **`tests/crypto.test.ts`** dan dijalankan menggunakan **Vitest**. Hasil pengujian menunjukkan **7 dari 7 skenario lulus 100%**:
+Pengujian otomatis dibangun di berkas **`tests/crypto.test.ts`** (11 skenario — mencakup respons umpan balik Tugas 1 & Tugas 2) dan dapat diverifikasi mandiri melalui perintah:
 
-```text
-✓ tests/crypto.test.ts (7 tests) 100ms
-  ✓ 1. Positif: Enkripsi & Dekripsi AES-256-GCM dengan AAD terikat berhasil
-  ✓ 2. Positif: Verifikasi Keutuhan HMAC-SHA256 data utuh lolos
-  ✓ 3. Positif (K3 100%): Pemisahan Kunci Independen per Tujuan melalui HKDF (RFC 5869)
-  ✓ 4. Negatif (K4): Data atau Tag GCM yang dimodifikasi ditolak keras tanpa efek samping (Fail-Closed)
-  ✓ 5. Negatif (K4): Dekripsi dengan Kunci yang Salah ditolak keras (Fail-Closed)
-  ✓ 6. Negatif (K4 100%): IV / Nonce yang rusak atau salah menggagalkan dekripsi GCM
-  ✓ 7. Negatif (K4 100%): AAD tidak cocok (percobaan pengalihan ke pasien lain) ditolak
-
-Test Files  1 passed (1)
-     Tests  7 passed (7)
+```bash
+npx vitest run tests/crypto.test.ts
 ```
 
-### Tabel Rincian 7 Skenario Pengujian Kriptografi:
+Hasil verifikasi unit offline Web Crypto (**11/11 skenario lulus**):
 
-| No | Kategori Uji | Skenario Pengujian | Masukan Uji | Hasil yang Diharapkan | Hasil Aktual (Vitest) | Status |
-|:--:|:---:|:---|:---|:---|:---|:--:|
-| **1** | **POSITIF** | Enkripsi & Dekripsi AEAD AES-256-GCM | Plaintext SOAP medis + Kunci CSPRNG 256-bit + AAD sah | Ciphertext dan IV 96-bit terbit; dekripsi menghasilkan plaintext asli persis. | Plaintext terdekripsi utuh 100% (`decrypted === payload`). | **LULUS** |
-| **2** | **POSITIF** | Verifikasi Keutuhan HMAC-SHA256 | Payload medis + Kunci HMAC sah | Menghasilkan digest 64 karakter hex; verifikasi mengembalikan nilai boolean `true`. | `verifyHMAC` mengembalikan `true`. | **LULUS** |
-| **3** | **POSITIF (K3)** | Penurunan Kunci Terpisah HKDF (RFC 5869) | Master Key + Salt + Domain Info Pasien | Menghasilkan 2 sub-kunci berbeda (`encKey != macKey`); masing-masing berfungsi mandiri. | Kunci terpisah sukses mengeksekusi AES dan HMAC independen. | **LULUS** |
-| **4** | **NEGATIF (K4)** | Modifikasi Data / Ciphertext (Tamper Detection) | Ciphertext dimodifikasi 1 byte terakhir (`00` $\rightarrow$ `ff`) | Tag autentikasi GCM gagal; dekripsi melempar `OperationError`; HMAC bernilai `false`. | Eksepsi dilempar keras; tidak ada data bocor (*Fail-Closed*). | **LULUS** |
-| **5** | **NEGATIF (K4)** | Dekripsi dengan Kunci yang Salah | Ciphertext sah didekripsi dengan `wrongKeyHex` | Mesin GCM mendeteksi tag mismatch; melempar eksepsi penolakan tanpa efek samping. | Dekripsi gagal total; data terkunci rapat (*Zero Leakage*). | **LULUS** |
-| **6** | **NEGATIF (K4)** | Dekripsi dengan Nonce/IV Korup | Ciphertext sah didekripsi dengan IV palsu (`000000000000000000000000`) | GCM mendeteksi kegagalan sinkronisasi counter; melempar eksepsi error. | Melempar eksepsi penolakan seketika. | **LULUS** |
-| **7** | **NEGATIF (K4)** | Dekripsi dengan AAD Konteks Pasien Salah | Ciphertext pasien P-101 didekripsi dengan AAD pasien P-999 | GCM memverifikasi AAD; ketidakcocokan metadata menggagalkan dekripsi seketika. | Melempar eksepsi `OperationError`; pengalihan berkas gagal. | **LULUS** |
+### Tabel Rincian 11 Skenario Pengujian Kriptografi (`tests/crypto.test.ts`):
+
+| No | Kategori Uji | Skenario Pengujian | Masukan Uji | Hasil yang Diharapkan | Status |
+|:--:|:---:|:---|:---|:---|:--:|
+| **1** | **POSITIF** | Enkripsi & Dekripsi AEAD AES-256-GCM | Plaintext SOAP medis + Kunci CSPRNG 256-bit + AAD sah | Ciphertext dan IV 96-bit terbit; dekripsi menghasilkan plaintext asli persis. | **LULUS** |
+| **2** | **POSITIF** | Verifikasi Keutuhan HMAC-SHA256 | Payload medis + Kunci HMAC sah | Menghasilkan digest 64 karakter hex; `verifyHMAC` mengembalikan `true`. | **LULUS** |
+| **3** | **POSITIF (K3)** | Penurunan Kunci Terpisah HKDF (RFC 5869) | Master Key + Salt + Domain Info Pasien | Menghasilkan 2 sub-kunci berbeda (`encKey !== macKey`) yang bekerja mandiri. | **LULUS** |
+| **4** | **NEGATIF (K4)** | Modifikasi Data / Ciphertext (Tamper Detection) | Ciphertext dimodifikasi 1 byte terakhir | Tag autentikasi GCM gagal; dekripsi melempar error; `verifyHMAC` bernilai `false`. | **LULUS** |
+| **5** | **NEGATIF (K4)** | Dekripsi dengan Kunci yang Salah | Ciphertext sah didekripsi dengan `wrongKeyHex` | Mesin GCM mendeteksi tag mismatch; melempar eksepsi penolakan (*Fail-Closed*). | **LULUS** |
+| **6** | **NEGATIF (K4)** | Dekripsi dengan Nonce/IV Korup | Ciphertext sah didekripsi dengan IV palsu (`0000...`) | GCM mendeteksi kegagalan sinkronisasi counter; melempar eksepsi penolakan. | **LULUS** |
+| **7** | **NEGATIF (K4)** | Dekripsi dengan AAD Konteks Pasien Salah | Ciphertext pasien P-101 didekripsi dengan AAD pasien P-999 | Ketidakcocokan AAD menggagalkan dekripsi seketika (*Record Swapping Defense*). | **LULUS** |
+| **8** | **POSITIF/NEGATIF** | Enkripsi/Dekripsi Citra Biner + HKDF + Web Crypto HMAC | Buffer biner citra radiologi sintetis + tamper 1 byte | Dekripsi biner identik; modifikasi 1 byte ditolak `verifyBinaryAttachmentHMAC` & `decryptBinaryAttachment`. | **LULUS** |
+| **9** | **NEGATIF/BATAS** | Validasi Input Heksadesimal Ketat (`lib/crypto/hex.ts`) | String non-hex (`zzzz`), prefiks `0x`, whitespace, panjang ganjil, panjang byte salah | Seluruh primitif (`hexToBuf`, `encryptAES`, `decryptAES`, `generateHMAC`, `verifyHMAC`, `deriveSubKeysHKDF`) menolak *Fail-Closed*. | **LULUS** |
+| **10** | **KEAMANAN** | Verifikasi HMAC Menggunakan `crypto.subtle.verify("HMAC", ...)` | Spy pada `globalThis.crypto.subtle.verify` saat `verifyHMAC` & `verifyHMACBytes` | Terbukti memanggil `crypto.subtle.verify("HMAC", ...)` (*constant-time*, bukan perbandingan string `===`). | **LULUS** |
+| **11** | **NEGATIF/KEAMANAN** | Pemisahan Kunci Konsisten Tanpa Fallback `legacy-aes` | Payload dienkripsi langsung memakai master key mentah tanpa HKDF | `decryptMedicalRecordPayload()` menolak secara *Fail-Closed* (tidak jatuh ke kunci mentah). | **LULUS** |
 
 ---
 
@@ -139,8 +140,8 @@ Saat demonstrasi di hadapan dosen penguji, mahasiswa siap menjelaskan analisis b
 
 ### 5.2 Panduan Demonstrasi Individual Kriptografi (±3 Menit)
 - **Menit 01:00**: Buka `KEPUTUSAN.md` dan jelaskan tabel kebutuhan $\rightarrow$ mekanisme $\rightarrow$ alasan (Perbedaan jelas antara AES-256-GCM, HMAC-SHA256, Bcrypt, dan HKDF).
-- **Menit 02:00**: Buka `lib/crypto/aes.ts` dan `lib/crypto/hkdf.ts`. Tunjukkan parameter IV 96-bit CSPRNG, AAD, tag 128-bit, dan tunjukkan bahwa kunci derivasi pasien disimpan di memori browser (*Zero-Knowledge*), tidak pernah tersimpan plaintext di database PostgreSQL atau Git.
-- **Menit 03:00**: Jalankan terminal: `npx vitest run tests/crypto.test.ts`. Tunjukkan bahwa saat data/IV/AAD dimanipulasi atau kunci salah, sistem menolak keras (*Fail-Closed*) dan seluruh 7 tes lulus 100%.
+- **Menit 02:00**: Buka `lib/crypto/hex.ts`, `lib/crypto/hmac.ts`, `lib/crypto/hkdf.ts`, dan `lib/crypto/aes.ts`. Tunjukkan validasi heksadesimal ketat, `crypto.subtle.verify("HMAC", ...)`, parameter IV 96-bit CSPRNG, AAD, tag 128-bit, pemisahan kunci HKDF konsisten tanpa fallback `legacy-aes`, serta penyimpanan rahasia `.env` di luar Git.
+- **Menit 03:00**: Jalankan terminal: `npx vitest run tests/crypto.test.ts`. Tunjukkan bahwa saat input heksadesimal cacat, data/IV/AAD dimanipulasi, kunci mentah dicoba tanpa HKDF, atau kunci salah, sistem menolak keras (*Fail-Closed*) dan seluruh 11 tes lulus 100%.
 
 ### 5.3 Kepatuhan AI_LOG.md
 Seluruh riwayat penggunaan asisten AI, tujuan perbaikan, daftar prompt, dan metodologi verifikasi uji kriptografi telah didokumentasikan secara spesifik dan transparan pada berkas **`AI_LOG.md`**.

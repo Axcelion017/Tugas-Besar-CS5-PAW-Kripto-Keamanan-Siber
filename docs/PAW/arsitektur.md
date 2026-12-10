@@ -1,6 +1,6 @@
-# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.5` — PAW)
+# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.6` — PAW)
 
-Dokumen ini mendokumentasikan keputusan rancangan arsitektur, hierarki komponen antarmuka, strategi *Hybrid Feature-Modular*, Server Components, **REST API v1 berstandar RFC 9457** (`docs/PAW/rest_api_v1.md`), arsitektur *Offline-First* PWA, serta kontrak antarmuka bertipe (*strictly typed interfaces*) pada sistem **JagaMedis** (sebelumnya Resilio-Health).
+Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas batas **Client-Side vs Server-Side vs Isomorphic Shared**, hierarki komponen antarmuka, strategi *Hybrid Feature-Modular* (`<= 350` LOC), Server Components, **REST API v1 lengkap berstandar RFC 9457 & OpenAPI 3.1** (`docs/PAW/rest_api_v1.md`), arsitektur *Offline-First* PWA, serta kontrak antarmuka bertipe (*strictly typed interfaces*) pada sistem **JagaMedis** (sebelumnya Resilio-Health).
 
 ---
 
@@ -46,63 +46,83 @@ Dokumen ini mendokumentasikan keputusan rancangan arsitektur, hierarki komponen 
   - **Stateful Invalidation (UU PDP)**: Mendukung pembatalan hak akses instan (*Instant Revocation*) di sisi server saat pasien mencabut persetujuan (*1-Click Revoke*) atau saat pengguna logout.
 
 ### 1.7 Integrasi Basis Data PostgreSQL Riil & Prisma 7 ORM (Clean Architecture Backend)
-- **Keputusan**: Mengintegrasikan basis data PostgreSQL 17 lokal (`localhost:5432/resilio_health`) menggunakan **Prisma 7 ORM** (`@prisma/client@7.10.1`, `@prisma/adapter-pg`, dan connection pool `pg`) dengan **17 model relasional & 14 enum** (termasuk tabel `sessions` persisten & `family_members` CRUD).
+- **Keputusan**: Mengintegrasikan basis data PostgreSQL 17 lokal (`localhost:5432/resilio_health`) menggunakan **Prisma 7 ORM** (`@prisma/client@7.10.1`, `@prisma/adapter-pg`, dan connection pool `pg`) dengan **18 model relasional & 16 enum** (termasuk `sessions`, `family_members`, dan `referrals` untuk rujukan digital lintas faskes tanpa sisa `localStorage`).
 - **Alasan**:
   - **Integritas Referensial Medis Kepatuhan Regulasi**: Menegakkan aturan penghapusan `onDelete: Restrict` pada seluruh entitas rekam medis dan master faskes guna mematuhi kewajiban retensi data rekam medis sesuai Permenkes No. 24/2022.
-  - **Pemisahan Modular Backend**: Logika database diisolasi di `prisma/` dan `lib/db/prisma.ts`, dengan seeder idempoten berbasis `upsert` yang menghasilkan enkripsi AEAD+HKDF nyata dan tanggal jadwal sinkron zona waktu WIB.
+  - **Pemisahan Modular Backend**: Klien database dipisahkan ke `lib/db/prisma-client.ts` (khusus CLI/seed `tsx prisma/seed.ts`) dan `lib/db/prisma.ts` (dilindungi `import "server-only"` untuk runtime Next.js), dengan seeder idempoten berbasis `upsert` yang menghasilkan enkripsi AEAD+HKDF nyata (baik SOAP maupun citra medis biner) dan tanggal jadwal sinkron zona waktu WIB.
 
-### 1.8 *Hybrid Feature-Modular* (`features/`), Server Components, Core REST API v1 (RFC 9457) & `proxy.ts` (`v0.3.5`)
-- **Keputusan**: Memecah seluruh *god files* ke struktur domain `features/{auth,appointments,medical-records,dashboard,admin}/` ($\le 350$ baris pada seluruh modul inti), memigrasikan pembacaan awal `/beranda`, `/nakes`, & `/pasien` ke **Next.js 16 Server Components** (`queries.ts` + `<Suspense>`), memasang network boundary **`proxy.ts`**, serta menyediakan **17 Route Handlers Core REST API v1 (`/api/v1/*`) berstandar RFC 9457 (`application/problem+json`)** + 4 utilitas `/api/*` (`GET /api/health`, `GET/POST/DELETE /api/auth/session`, `POST /api/sync/outbox`, `GET/POST /api/attachments`). Rincian kontrak & backlog Phase B tercatat pada `docs/PAW/rest_api_v1.md`.
-- **Alasan**: Menghilangkan *RSC waterfall*, memenuhi standar maintainability **ISO/IEC 25010**, dan menyediakan kontrak HTTP presisi (`200/201/204/400/401/403/404/405/409/422/429/500`) dengan pemisahan aksi klinis spesifik (`/check-in`, `/triage`, `/assign-dpjp`, `/addenda`, `/revoke`, `/quarantine`).
+### 1.8 *Hybrid Feature-Modular* (`features/` $\le 350$ LOC), 3-Tier Client/Server Boundary & REST API v1 Lengkap (`v0.3.6`)
+- **Keputusan**:
+  - **Isolasi 3-Lapisan Modul**:
+    1. **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts`, `lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/faskes.ts`, `features/auth/guard.ts`, `features/*/queries.ts`, dan seluruh Server Actions di `features/` + fasad `lib/actions/`.
+    2. **Client-Side (`"use client"`, `lib/client/`)**: `lib/client/session.ts` (cache UI sesi non-kritis), `lib/storage/indexedDb.ts` (PWA outbox & blob terenkripsi), `components/`, dan halaman/workspace interaktif. Tidak ada kredensial/password/fixture server di bundel klien; login demo berjalan via `demoLoginByRoleServerAction`.
+    3. **Isomorphic Shared**: `lib/auth/types.ts`, `lib/auth/demoConfig.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts` (Web Crypto API murni), dan skema Zod v4 di `lib/validations/` + `lib/validations/api/*`.
+  - **REST API v1 Lengkap (`33` Route Handlers `/api/v1/*` + `4` utility/alias `/api/*` = `37` total)**: Seluruh Core + Phase B (`B-01`..`B-10`) berstandar RFC 9457 (`application/problem+json`) dan terdokumentasi di `GET /api/v1/openapi.json` serta `docs/api/openapi.yaml`.
+  - **Kepatuhan Modularisasi ISO/IEC 25010**: Seluruh **42 berkas** di bawah `features/` dijaga ketat $\le 350$ baris (maksimum aktual: `341` baris).
+- **Alasan**: Mencegah kebocoran kode server ke bundel JavaScript browser secara *compile-time*, menghilangkan *RSC waterfall*, dan menyediakan kontrak HTTP presisi (`200/201/204/400/401/403/404/405/409/422/429/500`) di seluruh siklus klinis.
 
 ---
 
-## 2. Struktur Rute (53 Rute + `ƒ Proxy`) & Hierarki Modul
+## 2. Struktur Rute & Hierarki Modul (`v0.3.6`)
 
 ```text
 proxy.ts                           # Next.js 16 Network Boundary Route Guard (Cookie HttpOnly)
 app/
 ├── layout.tsx                     # Root Layout: Montserrat, PwaRegistrar, lang="id", manifest.json
 ├── loading.tsx / error.tsx / not-found.tsx
-├── page.tsx                       # Landing Page Publik (Quick Demo dikendalikan env)
-├── api/
+├── page.tsx                       # Landing Page Publik (Quick Demo via demoLoginByRoleServerAction)
+├── api/                           # 37 Route Handlers Total (33 /api/v1/* + 4 /api/*)
 │   ├── health/route.ts            # GET /api/health (Docker HEALTHCHECK + PostgreSQL ping)
-│   ├── auth/session/route.ts      # GET/POST/DELETE /api/auth/session (Rate Limit 429 & Anti-Enumeration)
-│   ├── sync/outbox/route.ts       # POST /api/sync/outbox (PWA IndexedDB Sync + AEAD/HMAC + Kill-Switch)
-│   ├── attachments/route.ts       # GET/POST /api/attachments (Citra Medis Terenkripsi Anti-BOLA 403)
-│   └── v1/                        # Core REST API v1 — RFC 9457 (17 Route Handlers, docs/PAW/rest_api_v1.md)
-│       ├── faskes/                # GET/POST, [id] (GET/PATCH/DELETE 409), [id]/quarantine (PATCH)
-│       ├── appointments/          # GET/POST, [id] (GET/PATCH/DELETE 409), check-in (POST), triage (PUT), assign-dpjp (POST)
-│       ├── medical-records/       # GET/POST (AEAD+HMAC), [id] (GET Anti-BOLA), [id]/addenda (POST immutable)
-│       ├── access-grants/         # GET/POST, [id]/revoke (POST 1-Click Revoke)
-│       ├── patients/me/family-members/ # GET/POST, [id] (PATCH/DELETE Anti-BOLA)
+│   ├── auth/session/route.ts      # Alias kompatibilitas -> lib/api/services/session-service.ts
+│   ├── sync/outbox/route.ts       # Alias kompatibilitas -> lib/api/services/outbox-sync-service.ts
+│   ├── attachments/route.ts       # Alias kompatibilitas -> lib/api/services/attachments-service.ts
+│   └── v1/                        # REST API v1 Lengkap — RFC 9457 (33 Route Handlers)
+│       ├── auth/session/          # GET/POST/DELETE (429 + Retry-After, CWE-204)
+│       ├── openapi.json/          # GET OpenAPI 3.1.0 JSON otomatis
+│       ├── cuaca/                 # GET integrasi eksternal Open-Meteo (Modul 9)
+│       ├── faskes/                # GET/POST, [id] (GET/PATCH/DELETE 409), [id]/doctors (GET), [id]/quarantine (PATCH)
+│       ├── appointments/          # GET/POST, [id] (GET/PATCH Zod jadwal/DELETE 409), check-in, triage (PUT), assign-dpjp
+│       ├── medical-records/       # GET/POST, [id] (GET + PUT/DELETE 405 immutable), [id]/addenda, [id]/attachments
+│       ├── attachments/[id]/      # GET citra biner terenkripsi (Anti-BOLA 403)
+│       ├── sync/outbox/           # POST sinkronisasi PWA luring (RFC 9457)
+│       ├── access-grants/         # GET/POST, [id]/revoke (1-Click Revoke)
+│       ├── break-glass/           # POST akses darurat IGD + alarm SIEM CRITICAL
+│       ├── referrals/             # GET/POST, [id] (GET/PATCH siklus rujukan PostgreSQL)
+│       ├── patients/me/           # GET/PATCH profil mandiri + family-members/ (CRUD)
+│       ├── verifications/         # kyc/ + kyc/[id], kyd/ + kyd/[id] (Admin e-KYC/e-KYD)
+│       ├── audit-logs/            # GET audit trail pasien & SIEM Admin (+ integrityDigestSha256)
 │       └── trouble-tickets/       # GET/POST, [id] (GET/PATCH/DELETE 409)
-├── (auth)/                        # login, register/{pasien,nakes}, verifikasi-pending
+├── (auth)/                        # login (WCAG <main> + htmlFor), register/{pasien,nakes}, verifikasi-pending
 └── (dashboard)/                   # layout (skip-link #main-content, lg:sticky), loading, error (error.digest)
     ├── beranda/page.tsx           # Server Component Ringkasan Terpadu
-    ├── pasien/                    # page (Server Component), profil (3 Tab + Family Proxy CRUD), faskes, [faskesId], booking (3 langkah), rekam-medis, [recordId], consent, audit-log, tiket-kendala
-    ├── nakes/                     # page (Server Component), jadwal (sinkron WIB), periksa/[bookingId], pasien-lookup (filter skala prioritas), [patientId], rujukan (master-detail pasien ditangani), offline-sync (IndexedDB)
-    ├── staf/                      # page (check-in/walk-in), triase (CDS vital kritis), assign-dpjp (PIN 6-digit), rujukan
+    ├── pasien/                    # page (SC), profil (3 Tab + Family Proxy), faskes, [faskesId], booking (reschedule Zod), rekam-medis, [recordId], consent, audit-log, tiket-kendala
+    ├── nakes/                     # page (SC), jadwal (WIB), periksa/[bookingId], pasien-lookup, [patientId], rujukan (100% PostgreSQL), offline-sync (/api/v1/sync/outbox)
+    ├── staf/                      # page (check-in/walk-in), triase (CDS vital kritis), assign-dpjp (PIN 6-digit), rujukan (100% PostgreSQL)
     └── admin/                     # page, verifikasi-kyc, verifikasi-kyd, faskes (Kill-Switch), siem-monitor, incident-center
 
-features/                          # Domain bisnis modular (actions, queries, & workspace UI <=350 baris)
-├── auth/                          # guard.ts, session-actions, register-actions, kyc-actions, profile-actions, family-actions, FamilyMemberManager
-├── appointments/                  # booking-actions, workflow-actions, dpjp-actions, queries, NakesDashboardClient
-├── medical-records/               # crypto-service, prescription-parser, exam/*, patient-detail/*, queries, PasienDashboardClient
-├── dashboard/                     # queries, BerandaClient
-└── admin/                         # overview, siem, verification, faskes, incident actions
+features/                          # 42 berkas domain modular (100% <= 350 LOC)
+├── auth/                          # guard.ts (server-only), session-actions, register-actions, kyc-actions, profile-actions, family-actions, FamilyMemberManager
+├── appointments/                  # booking-actions, reschedule-actions (Zod tanggal & waktu), workflow-actions, queries (server-only), NakesDashboardClient
+├── medical-records/               # crypto-service (pure HKDF), addendum-actions + addendum-helpers, exam/*, patient-detail/*, queries (server-only)
+├── referrals/                     # referral-actions.ts (CRUD & transisi status rujukan PostgreSQL)
+├── dashboard/                     # queries (server-only), BerandaClient
+└── admin/                         # monitoring-actions, verification-actions
 
-lib/                               # Primitif & utilitas lintas domain
-├── actions/                       # Fasad re-export Server Actions ("use server")
-├── auth/                          # auth.ts, sessionStore.ts (PostgreSQL), rateLimit.ts (429/CWE-204), demoConfig.ts
-├── crypto/                        # aes.ts, hmac.ts (constant-time verify), hkdf.ts (RFC 5869)
-├── db/                            # prisma.ts & mockData.ts
-├── storage/                       # indexedDb.ts (resilio_offline_db: cached_active_patients, outbox, media_blobs)
-├── utils/                         # revalidate.ts (safeRevalidate tunggal)
-└── validations/                   # Skema Zod v4 (clinical, auth, triage, patient)
+lib/                               # Primitif & utilitas terpisah tegas Client / Server / Shared
+├── actions/                       # 10 fasad re-export Server Actions ("use server")
+├── api/                           # server-only: auth.ts, problem.ts, openapi-spec.ts, services/{session,attachments,outbox-sync}-service.ts
+├── auth/                          # types.ts (shared), demoConfig.ts (shared), sessionStore.ts & rateLimit.ts (server-only), auth.ts (barrel)
+├── client/                        # Khusus peramban: session.ts (cache tampilan sesi & syncSessionFromServer)
+├── crypto/                        # Isomorfik Web Crypto: hex.ts (strict Fail-Closed), hkdf.ts, aes.ts, hmac.ts (subtle.verify), index.ts
+├── db/                            # prisma-client.ts (CLI/seed), prisma.ts (server-only), mockData.ts (shared types & seed data)
+├── eksternal/ & layanan/          # cuaca.ts (Open-Meteo) & faskes.ts (server-only cache)
+├── server/                        # server-only-noop.ts (alias Vitest)
+├── storage/                       # indexedDb.ts (resilio_offline_db)
+├── utils/                         # revalidate.ts (safeRevalidate)
+└── validations/                   # Zod v4: auth, clinical, patient (RescheduleAppointmentSchema), triage, api-v1.ts + api/{common,faskes-appointments,clinical-consent,users-admin}.ts
 
 public/                            # manifest.json, icon.svg, sw.js (PWA Service Worker aktif)
-prisma/                            # schema.prisma (17 model & 14 enum), migrations/, seed.ts
+prisma/                            # schema.prisma (18 model & 16 enum), migrations/, fixtures/demo-users.ts, seed.ts
 ```
 
 ---

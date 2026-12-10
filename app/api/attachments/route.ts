@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import { AuditAction, AuditSeverity, FaskesStatus, ImageType } from "@prisma/client";
-import { requireSession, recordSecurityAuditBestEffort } from "@/features/auth/guard";
-import { EMPTY_SHA256_HMAC, STATIC_FORBIDDEN_IV } from "@/features/medical-records/crypto-service";
+import { requireSession } from "@/features/auth/guard";
+import {
+  createAttachmentAuthorized,
+  getAttachmentByIdAuthorized,
+} from "@/lib/api/services/attachments-service";
 
-const AttachmentUploadSchema = z.object({
+const LegacyAttachmentUploadSchema = z.object({
   medicalRecordId: z.string({ message: "medicalRecordId wajib diisi." }).min(3),
   title: z.string({ message: "Judul lampiran wajib diisi." }).min(2).max(160),
   type: z.enum(["RONTGEN", "USG", "LAB", "EKG", "FOTO_KLINIS"], {
@@ -27,8 +28,10 @@ const AttachmentUploadSchema = z.object({
 });
 
 /**
- * GET /api/attachments?id=<imageId>
- * Mengambil lampiran citra medis terenkripsi dari PostgreSQL dengan cek kepemilikan Anti-BOLA.
+ * Alias kompatibilitas `/api/attachments` (mendelegasikan ke `attachments-service.ts`).
+ * Jalur REST API v1 kanonikal (RFC 9457):
+ * - GET/POST `/api/v1/medical-records/[id]/attachments`
+ * - GET `/api/v1/attachments/[id]`
  */
 export async function GET(request: NextRequest) {
   const auth = await requireSession(["pasien", "nakes", "staf", "admin"], "api:attachments:get");
@@ -44,69 +47,22 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const image = await prisma.medicalImage.findUnique({
-    where: { id },
-    include: {
-      medicalRecord: {
-        select: {
-          id: true,
-          patientId: true,
-          doctorId: true,
-        },
-      },
-    },
+  const result = await getAttachmentByIdAuthorized(id, {
+    session: auth.session,
+    role: auth.role,
+    resourcePath: `/api/attachments?id=${id}`,
   });
 
-  if (!image) {
+  if (!result.ok) {
     return NextResponse.json(
-      { success: false, message: "Lampiran medis tidak ditemukan." },
-      { status: 404 }
+      { success: false, message: result.message },
+      { status: result.status }
     );
   }
 
-  // Penegakan Anti-BOLA: Pasien hanya boleh mengakses lampiran pada berkas miliknya sendiri
-  if (auth.role === "pasien" && image.medicalRecord.patientId !== auth.session.id) {
-    await recordSecurityAuditBestEffort({
-      actorId: auth.session.id,
-      actorName: auth.session.name,
-      actorRole: auth.role,
-      action: AuditAction.IDOR_BLOCKED,
-      targetResource: `/api/attachments?id=${id}`,
-      severity: AuditSeverity.CRITICAL,
-      detail: `BOLA Guard: Pasien ${auth.session.id} mencoba mengunduh lampiran medis ${id} milik pasien ${image.medicalRecord.patientId}.`,
-    });
-    return NextResponse.json(
-      { success: false, message: "403 Forbidden: Anda tidak berwenang mengakses lampiran ini." },
-      { status: 403 }
-    );
-  }
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        id: image.id,
-        medicalRecordId: image.medicalRecordId,
-        title: image.title,
-        type: image.type,
-        mimeType: image.mimeType,
-        encryptedBlobHex: image.encryptedBlobHex,
-        ivHex: image.ivHex,
-        hmacDigest: image.hmacDigest,
-        binaryHmac: image.binaryHmac,
-        fileSizeBytes: image.fileSizeBytes ? Number(image.fileSizeBytes) : null,
-        notes: image.notes,
-        createdAt: image.createdAt.toISOString(),
-      },
-    },
-    { status: 200 }
-  );
+  return NextResponse.json({ success: true, data: result.data }, { status: 200 });
 }
 
-/**
- * POST /api/attachments
- * Menyimpan lampiran biner terenkripsi (AES-256-GCM + HKDF HMAC) ke tabel `medical_images` PostgreSQL.
- */
 export async function POST(request: NextRequest) {
   const auth = await requireSession(["nakes", "staf", "admin"], "api:attachments:post");
   if (!auth.ok) {
@@ -120,7 +76,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, message: "Body JSON tidak valid." }, { status: 400 });
   }
 
-  const parsed = AttachmentUploadSchema.safeParse(body);
+  const parsed = LegacyAttachmentUploadSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       {
@@ -131,76 +87,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const data = parsed.data;
-  if (
-    data.ivHex.toLowerCase() === STATIC_FORBIDDEN_IV ||
-    data.hmacDigest.toLowerCase() === EMPTY_SHA256_HMAC
-  ) {
+  const result = await createAttachmentAuthorized(parsed.data, { session: auth.session });
+  if (!result.ok) {
+    const legacyStatus = result.status === 422 ? 400 : result.status;
     return NextResponse.json(
-      {
-        success: false,
-        message: "Ditolak: Lampiran wajib dienkripsi dengan IV 96-bit acak dan HMAC valid.",
-      },
-      { status: 400 }
+      { success: false, message: result.message },
+      { status: legacyStatus }
     );
   }
 
-  const faskesId = auth.session.faskesId || "FAS-01";
-  const faskes = await prisma.faskes.findUnique({
-    where: { id: faskesId },
-    select: { nama: true, status: true },
-  });
-  if (faskes?.status === FaskesStatus.QUARANTINED) {
-    return NextResponse.json(
-      {
-        success: false,
-        message: `403 Forbidden (Kill-Switch Siber): ${faskes.nama} sedang berstatus KARANTINA.`,
-      },
-      { status: 403 }
-    );
-  }
-
-  const record = await prisma.medicalRecord.findUnique({
-    where: { id: data.medicalRecordId },
-    select: { id: true },
-  });
-  if (!record) {
-    return NextResponse.json(
-      { success: false, message: "Berkas rekam medis induk tidak ditemukan." },
-      { status: 404 }
-    );
-  }
-
-  const imgId = `IMG-${Date.now().toString().slice(-6)}`;
-  const created = await prisma.medicalImage.create({
-    data: {
-      id: imgId,
-      medicalRecordId: data.medicalRecordId,
-      title: data.title,
-      type: data.type as ImageType,
-      encryptedBlobHex: data.encryptedBlobHex,
-      ivHex: data.ivHex,
-      hmacDigest: data.hmacDigest,
-      mimeType: data.mimeType,
-      binaryHmac: data.binaryHmac || null,
-      fileSizeBytes: data.fileSizeBytes ? BigInt(data.fileSizeBytes) : null,
-      notes: data.notes || "Lampiran biner terenkripsi AES-256-GCM + HKDF HMAC",
-    },
-  });
-
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        id: created.id,
-        medicalRecordId: created.medicalRecordId,
-        title: created.title,
-        type: created.type,
-        mimeType: created.mimeType,
-        fileSizeBytes: created.fileSizeBytes ? Number(created.fileSizeBytes) : null,
-        createdAt: created.createdAt.toISOString(),
-      },
-    },
-    { status: 201 }
-  );
+  return NextResponse.json({ success: true, data: result.data }, { status: 201 });
 }

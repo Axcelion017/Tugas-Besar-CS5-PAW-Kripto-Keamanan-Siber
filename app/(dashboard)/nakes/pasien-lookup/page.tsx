@@ -738,10 +738,11 @@ export default function PasienListPage() {
             </p>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-700 uppercase">
+              <label htmlFor="break-glass-reason" className="block text-xs font-bold text-slate-700 uppercase">
                 Pilih Indikasi Medis Gawat Darurat *
               </label>
               <select
+                id="break-glass-reason"
                 value={breakGlassReason}
                 onChange={(e) => setBreakGlassReason(e.target.value)}
                 className="w-full px-4 py-2.5 border rounded-xl text-xs bg-white font-semibold"

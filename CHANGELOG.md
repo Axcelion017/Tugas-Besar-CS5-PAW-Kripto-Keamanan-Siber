@@ -4,6 +4,27 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [v0.3.6] - 2026-12-10 — Pemenuhan Penuh REST API v1 Phase B, Hardening Kriptografi (Tugas 1 & 2), Perbaikan PAW (Tugas 1 & 2) & Isolasi Client/Server
+> Rincian berkas & verifikasi lengkap: [docs/perubahan/perombakan-api-kripto-paw-2026-12-10.md](docs/perubahan/perombakan-api-kripto-paw-2026-12-10.md)
+> Panduan uji mandiri pengguna & Git Tag `v0.2`: [docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md)
+
+### Restrukturisasi & Pemenuhan Penuh REST API v1 (`33` `/api/v1/*` + `4` `/api/*` = `37` Route Handlers)
+- **Phase B Lengkap (`B-01` s.d. `B-10`)**: Menambahkan `/api/v1/auth/session` (`GET/POST/DELETE`, RFC 9457 + `429 Retry-After`), `/api/v1/faskes/[id]/doctors`, `/api/v1/patients/me` (`GET/PATCH`), `/api/v1/break-glass` (`POST`), `/api/v1/referrals` & `/api/v1/referrals/[id]`, `/api/v1/medical-records/[id]/attachments` & `/api/v1/attachments/[id]`, `/api/v1/sync/outbox`, `/api/v1/verifications/{kyc,kyc/[id],kyd,kyd/[id]}`, `/api/v1/audit-logs` (+ `integrityDigestSha256` tamper-evident untuk SIEM Admin), dan `/api/v1/openapi.json` (OpenAPI 3.1.0 otomatis, disinkronkan ke `docs/api/openapi.yaml`).
+- **Immutability RME & Layanan API Bersama**: Menegakkan `405 Method Not Allowed` (`Allow: GET`) pada `PUT`/`DELETE /api/v1/medical-records/[id]`, memusatkan logika server ke `lib/api/services/{session,attachments,outbox-sync}-service.ts`, memodularisasi skema Zod v4 di `lib/validations/api/*`, dan menjaga rute lama `/api/{auth/session,attachments,sync/outbox}` sebagai alias kompatibilitas tipis.
+- **Rujukan Digital 100% PostgreSQL (`18` Model & `16` Enum)**: Menambahkan model `Referral` (`referrals`), enum `ReferralUrgency` & `ReferralStatus`, migrasi `20261210070000_add_referrals_table`, `features/referrals/referral-actions.ts`, serta memigrasikan `/staf/rujukan` & `/nakes/rujukan` keluar dari `localStorage`.
+
+### Tindak Lanjut Umpan Balik Dosen — Kriptografi Tugas 1 & Tugas 2
+- **Validasi Heksadesimal Ketat (`lib/crypto/hex.ts`)**: Menerapkan validasi *Fail-Closed* (`^[0-9a-fA-F]+$`, panjang genap & panjang byte eksak) pada seluruh primitif AES/HMAC/HKDF guna menghilangkan koersi diam-diam `parseInt -> NaN -> 0x00`.
+- **Verifikasi HMAC Web Crypto Konsisten (`lib/crypto/hmac.ts`)**: Seluruh verifikasi teks (`verifyHMAC`) maupun citra biner (`verifyHMACBytes`) menggunakan `crypto.subtle.verify("HMAC", ...)` (*constant-time*).
+- **Pemisahan Kunci HKDF-SHA256 Tanpa Fallback Legacy**: Menghapus permanen cabang `legacy-aes` di `features/medical-records/crypto-service.ts`, menerapkan HKDF + AAD secara seragam pada SOAP & citra medis biner (termasuk seed `medicalImages`), serta memperluas `tests/crypto.test.ts` menjadi **11 skenario** (`11/11` lulus offline).
+
+### Tindak Lanjut Umpan Balik Dosen — PAW Tugas 1 & Tugas 2 & Isolasi 3-Lapisan Modul
+- **Aksesibilitas Formulir & Zero `<label>` Yatim (PAW Tugas 1)**: Menambahkan landmark `<main id="main-content">`, tautan `<label htmlFor>` -> `id`, `aria-invalid`, `aria-describedby`, `role="alert"` pada `app/(auth)/login/page.tsx` serta menuntaskan seluruh `<label>` yatim di halaman auth & dasbor.
+- **Validasi Server Zod Perubahan Jadwal (PAW Tugas 2)**: Menambahkan `RescheduleAppointmentSchema`, `FutureOrTodayAppointmentDateSchema` (kalender nyata + larangan tanggal lampau WIB), & `AppointmentTimeSchema` (`07:00–21:00`) pada `features/appointments/reschedule-actions.ts` dan `PATCH /api/v1/appointments/[id]` (`tests/validations.test.ts` diperluas menjadi **19 skenario**).
+- **Isolasi Client vs Server & Modularitas `<= 350` LOC**: Menegakkan `import "server-only"` pada modul server (`lib/db/prisma.ts`, `lib/auth/{sessionStore,rateLimit}.ts`, `lib/api/*`, `features/auth/guard.ts`, `features/*/queries.ts`), memisahkan `lib/client/session.ts`, `lib/auth/types.ts`, `prisma/fixtures/demo-users.ts`, `demoLoginByRoleServerAction`, menghapus direktori yatim `lib/validation/`, dan memastikan 42/42 berkas di `features/` $\le 350$ baris (maks. 341).
+
+---
+
 ## [v0.3.5-kks] - 2026-12-02 — Penyelarasan Penuh Tugas 1 (`sec-0.1`), Hardening Riil VM/Container Tugas 2 (`sec-0.2`), & 36 Standar Acuan
 > Rincian berkas & verifikasi lengkap: [docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md](docs/perubahan/kks-tugas1-tugas2-riil-2026-12-02.md)
 
