@@ -2,10 +2,10 @@
 
 JagaMedis (sebelumnya Resilio-Health) adalah sistem informasi rekam medis rumah sakit berbasis web yang mengintegrasikan antarmuka responsif dan aksesibel, protokol pengawasan otorisasi *Zero-Trust*, ketahanan *Offline-First* (PWA & IndexedDB), serta perlindungan kerahasiaan dan integritas data klinis *end-to-end* menggunakan Web Crypto API standar W3C.
 
-Repositori ini digunakan secara berkelanjutan sepanjang semester untuk tiga mata kuliah terpadu (status aktual: **`v0.3.6` — Pemenuhan Penuh REST API v1 Phase B, Hardening Kriptografi Tugas 1 & 2, & Perbaikan PAW Tugas 1 & 2**):
-1. **Pengembangan Aplikasi Web (PAW)** — Arsitektur *Hybrid Feature-Modular* (`features/`, 42 berkas $\le 350$ LOC), Isolasi Tegas 3-Lapisan Client/Server (`import "server-only"` vs `lib/client/` vs Isomorphic Shared), Server Components (`<Suspense>`), **REST API v1 Lengkap berstandar RFC 9457 & OpenAPI 3.1 (`33` route `/api/v1/*` + `4` utilitas/alias `/api/*` = `37` Route Handlers, `docs/PAW/rest_api_v1.md`)**, Validasi Server Zod v4 (termasuk perubahan jadwal tanggal & jam praktik), Offline-First PWA (`manifest.json`, `sw.js`, IndexedDB `resilio_offline_db`), Rujukan Lintas Faskes PostgreSQL (`referrals`), Family Proxy CRUD, & Aksesibilitas WCAG 2.1 AA/AAA (100% `<label htmlFor>` + `<main>`)
+Repositori ini digunakan secara berkelanjutan sepanjang semester untuk tiga mata kuliah terpadu (status aktual: **`v0.3.7` — Unifikasi Penuh Better Auth `1.7.30` (`feature/changingAuthFramework`), REST API v1 Lengkap, Hardening Kriptografi & KKS**):
+1. **Pengembangan Aplikasi Web (PAW)** — Arsitektur *Hybrid Feature-Modular* (`features/`, 42 berkas $\le 350$ LOC), Isolasi Tegas 3-Lapisan Client/Server (`import "server-only"` vs `lib/client/` vs Isomorphic Shared), Server Components (`<Suspense>`), **REST API v1 Lengkap berstandar RFC 9457 & OpenAPI 3.1 (`35` route `/api/v1/*` + `5` utilitas/auth `/api/*` = `40` Route Handlers, `docs/PAW/rest_api_v1.md`)**, Autentikasi & Otorisasi Berlapis Better Auth Terpadu (`lib/auth.ts`, `lib/otorisasi.ts`, `lib/dal.ts`), Validasi Server Zod v4, Offline-First PWA (`manifest.json`, `sw.js`, IndexedDB `resilio_offline_db`), Rujukan Lintas Faskes PostgreSQL (`referrals`), Family Proxy CRUD, & Aksesibilitas WCAG 2.1 AA/AAA
 2. **Kriptografi** — Zero-Knowledge Client-Side Encryption (`lib/crypto/hex.ts` Strict Hex Fail-Closed + `HKDF-SHA256` RFC 5869 konsisten tanpa fallback `legacy-aes` + `AES-256-GCM` + `AAD` Context Binding + *Constant-Time* `HMAC-SHA256` via W3C Web Crypto `crypto.subtle.verify`), Enkripsi Citra Biner, & Prinsip *Fail-Closed* Murni (`KEPUTUSAN.md`, `docs/cryptography/CRYPTO_SPEC.md`)
-3. **Keamanan Komputasi dan Siber (KKS)** — Next.js 16 `proxy.ts`, Sesi Persisten PostgreSQL (`sessions`), Guard `requireSession()` & `requireApiSession()`, Zero-Trust BOLA/IDOR Defense, *Rate Limiting* (`HTTP 429` + `Retry-After`), Anti-*Account Enumeration* (`CWE-204`), OWASP Security Headers, Break-Glass IGD, Ekspor SIEM Tamper-Evident SHA-256, & Ransomware Kill-Switch Server-Side (`HTTP 403`/`423`)
+3. **Keamanan Komputasi dan Siber (KKS)** — Next.js 16 `proxy.ts` (`getSessionCookie`), Sesi Persisten PostgreSQL Better Auth (`sessions` + `accounts` + `verifications`, cookie `better-auth.session_token` TTL 4 jam, custom `bcryptjs` `$2b$10$`), Guard `requireSession()`, `requireApiSession()` & `lib/dal.ts`, Zero-Trust BOLA/IDOR Defense, *Rate Limiting* (`HTTP 429` + `Retry-After`), Anti-*Account Enumeration* (`CWE-204`), OWASP Security Headers, Break-Glass IGD, Ekspor SIEM Tamper-Evident SHA-256, & Ransomware Kill-Switch Server-Side (`HTTP 403`/`423`)
 
 ---
 
@@ -32,7 +32,7 @@ JagaMedis menyelesaikan permasalahan tersebut dengan:
 | **Penyimpanan Data** | Mock memory & `localStorage` statis. | **Database Relasional Fisik PostgreSQL 17** via Prisma ORM 7 (`@prisma/adapter-pg`). |
 | **Operasi CRUD** | Mutasi state lokal di peramban. | **Alur End-to-End 4 Peran 100% PostgreSQL**: Seluruh alur Pasien, Staf Triase, Dokter DPJP, dan Konsol Admin bebas *split-brain* `localStorage` dengan transaksi atomik & penegakan Kill-Switch server-side. |
 | **Validasi Masukan** | Pengecekan atribut dasar HTML5. | **Pertahanan Berlapis Zod v4**: Validasi tipe data ketat, batas fisiologis tensi, format NIK 16 digit, dan medikolegal di sisi server. |
-| **Autentikasi & Sesi** | Variabel state klien. | **Sesi Persisten PostgreSQL (`sessions`) + Cookie HTTP-Only** (`resilio_session_token`), Next.js 16 `proxy.ts`, `requireSession(allowedRoles)`, 100% `bcrypt.compare`, & HTTP Security Headers. |
+| **Autentikasi & Sesi** | Variabel state klien. | **Better Auth `1.7.30` Terpadu (`users`, `sessions`, `accounts`, `verifications`) + Cookie HTTP-Only** (`better-auth.session_token`, TTL 4 jam, custom `bcryptjs` `$2b$10$`), Next.js 16 `proxy.ts`, `requireSession(allowedRoles)`, `lib/dal.ts`, & HTTP Security Headers. |
 | **Onboarding Pengguna** | Pendaftaran monolitik panjang. | **Progressive Onboarding & Restricted Mode**: Pendaftaran akun cepat, edit data mandiri, dan gembok fitur medis sebelum e-KYC NIK disetujui. |
 | **Kedaulatan Portabilitas RME** | Mock transfer izin. | **Digital Medical Passport Tanpa Kertas**: Izin rujukan lintas faskes persisten dengan kontrol *1-Click Revoke*. |
 
@@ -103,7 +103,7 @@ Sistem menerapkan arsitektur modular Next.js App Router dengan pemisahan wilayah
 
 ## 5. Teknologi yang Digunakan (Tech Stack)
 
-Sistem JagaMedis (`v0.3.6`) dibangun dengan arsitektur teknologi modern yang terbagi ke dalam lapisan antarmuka, backend/basis data, kriptografi, pengujian, serta keamanan infrastruktur:
+Sistem JagaMedis (`v0.3.7`) dibangun dengan arsitektur teknologi modern yang terbagi ke dalam lapisan antarmuka, backend/basis data, kriptografi, pengujian, serta keamanan infrastruktur:
 
 | Lapisan / Kategori | Teknologi | Versi (`package.json` / Aktual) | Peran & Alasan Pemilihan |
 | :--- | :--- | :--- | :--- |
@@ -111,15 +111,15 @@ Sistem JagaMedis (`v0.3.6`) dibangun dengan arsitektur teknologi modern yang ter
 | **UI Library & Language** | **React & TypeScript** | `19.2.8` / `^5` | Antarmuka reaktif berbasis komponen modular, React Compiler, Hooks modern, serta pengetikan statis ketat lintas lapisan. |
 | **Styling & Design System** | **Tailwind CSS** | `^4` | Utility-first CSS framework (`@tailwindcss/postcss`) untuk tata letak responsif, palet enterprise, dan ikon SVG monokrom tanpa emoji kasual. |
 | **Typography** | **Google Fonts Montserrat** | `next/font` | Tipografi geometris bersih berstandar aksesibilitas WCAG 2.1 AA yang dioptimalkan secara lokal tanpa eksternal network request. |
-| **Backend & REST API** | **Next.js Server Actions & Route Handlers** | Native (**37** Route Handlers) | Mutasi aman `"use server"` + **33 endpoint REST API v1 (`/api/v1/*`) berstandar RFC 9457 & OpenAPI 3.1** + 4 utilitas/alias (`/api/*`), disokong `lib/api/services/*` (`server-only`). |
-| **Database & ORM** | **PostgreSQL, Prisma ORM & `pg`** | `17.6` / `^7.10.1` / `^8.23.1` | Basis data relasional ACID dengan `@prisma/adapter-pg` dan **18 model + 16 enum** (termasuk `sessions` & `referrals`) berintegritas referensial medikolegal `onDelete: Restrict`. |
+| **Backend & REST API** | **Next.js Server Actions & Route Handlers** | Native (**40** Route Handlers) | Mutasi aman `"use server"` + **35 endpoint REST API v1 (`/api/v1/*`) berstandar RFC 9457 & OpenAPI 3.1** + 5 utilitas/auth (`/api/*` termasuk `/api/auth/[...all]`), disokong `lib/api/services/*` (`server-only`). |
+| **Database & ORM** | **PostgreSQL, Prisma ORM & `pg`** | `17.6` / `^7.10.1` / `^8.23.1` | Basis data relasional ACID dengan `@prisma/adapter-pg` dan **20 model + 16 enum** (termasuk `users`, `sessions`, `accounts`, `verifications`, `faskes.pemilik_id`, & `referrals`) berintegritas referensial medikolegal `onDelete: Restrict`. |
 | **Data Validation Engine** | **Zod** | `^4.6.7` | Validasi tipe data ketat (*Type-Safe Schema Validation*) di sisi formulir peramban, Server Actions (termasuk reschedule jadwal), dan REST API v1 (`lib/validations/api/*`). |
-| **Authentication & Authorization** | **Better Auth (`better-auth`)** | `1.7.30` (`^1.7.30`) | Framework autentikasi & otorisasi berbasis sesi *TypeScript-first* untuk integrasi Next.js 16 App Router dan Prisma ORM 7 (Praktikum Modul 10). |
-| **Password Hashing** | **bcryptjs** | `^3.0.3` | Hashing kredensial *slow hash* Bcrypt (`$2b$10$`, 10 salt rounds) untuk autentikasi anti-*brute force* di tabel `users`. |
+| **Authentication & Authorization** | **Better Auth (`better-auth`)** | `1.7.30` (`^1.7.30`) | Mesin autentikasi & manajemen sesi terpadu (cookie HTTP-Only bertanda tangan HMAC `better-auth.session_token`, TTL 4 jam NIST SP 800-63B, `input: false`, custom `bcryptjs` hemat RAM) terintegrasi penuh ke `requireSession()`, `requireApiSession()`, & `lib/dal.ts`. |
+| **Password Hashing** | **bcryptjs** | `^3.0.3` | Hashing kredensial *slow hash* Bcrypt (`$2b$10$`, 10 salt rounds) digunakan oleh custom password verifier Better Auth di `accounts` & `users`. |
 | **Data Visualization** | **Recharts** | `^3.10.1` | Visualisasi grafik tren tanda vital dinamis (Sistolik, Diastolik, Detak Jantung) pada dashboard pasien sesuai Permenkes 24/2022. |
 | **Client-Side Cryptography** | **W3C Web Crypto API** | Native Standard | `lib/crypto/hex.ts` (strict hex), `HKDF-SHA256` RFC 5869 konsisten, `AES-256-GCM` (IV 96-bit CSPRNG + AAD), enkripsi citra biner, & `HMAC-SHA256` *constant-time* (`crypto.subtle.verify`). |
 | **Offline-First Engine** | **PWA Service Worker, Manifest & IndexedDB** | Web Standard | `public/manifest.json`, Service Worker (`public/sw.js`), IndexedDB (`resilio_offline_db`), dan endpoint REST `POST /api/v1/sync/outbox` ber-verifikasi AEAD+HMAC. |
-| **Testing & Linter** | **Vitest & ESLint** | `^5.1.2` / `^9` | **16 berkas uji otomatis** (unit kriptografi 11 skenario, validasi Zod 19 skenario, RBAC/BOLA 20 skenario, WCAG/a11y 5 skenario, REST API v1 Core+Phase B 27 skenario, cuaca eksternal 6 skenario, plus 8 suite integrasi PostgreSQL); ESLint 9 (`0` error, `0` warning). |
+| **Testing & Linter** | **Vitest & ESLint** | `^5.1.2` / `^9` | **18 berkas uji otomatis (139 skenario lulus)** — mencakup unit kriptografi, validasi Zod, RBAC/BOLA, WCAG/a11y, REST API v1 Core+Phase B, cuaca eksternal, otorisasi berlapis Better Auth + anti-IDOR, plus integrasi PostgreSQL; ESLint 9 (`0` error, `0` warning). |
 | **Container, VM & SecOps** | **Docker, Lima (Ubuntu 22.04 LTS), Lynis & Trivy** | `node:24-alpine` / `Lynis 3.0.7` / `Trivy 0.76.2` | 3 container non-root (`gateway` `nginx-unprivileged`, `app` UID 1000, `db` UID 70 tanpa publikasi port `app`/`db`), VM Ubuntu 22.04 LTS nyata (`Lynis 58 -> 75`), pindai **0 CVE**, dan SBOM **CycloneDX 1.7 (237 komponen)**. |
 
 ---
@@ -140,30 +140,32 @@ Aplikasi menyediakan tombol *Quick Demo* pada halaman masuk (`/login` dan `/`) u
 ## 7. Struktur Direktori Repositori (Pemisahan Tegas Client-Side vs Server-Side)
 
 Arsitektur berkas dibagi tegas ke 3 lapisan agar aman dari kebocoran bundel klien dan mudah dirawat:
-- **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts`, `lib/auth/{sessionStore,rateLimit}.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/*`, `lib/layanan/faskes.ts`, `features/auth/guard.ts`, `features/*/queries.ts`, & Server Actions.
+- **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts`, `lib/auth.ts`, `lib/dal.ts`, `lib/auth/{better-auth-session,rateLimit}.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/*`, `lib/layanan/{faskes,item}.ts`, `features/auth/guard.ts`, `features/*/queries.ts`, & Server Actions.
 - **Client-Side (`"use client"`, `lib/client/`, `lib/storage/`)**: `lib/client/session.ts` (cache tampilan sesi), `lib/storage/indexedDb.ts`, `components/`, & workspace interaktif (zero kredensial/password di bundel browser).
-- **Isomorphic Shared**: `lib/auth/{types,demoConfig}.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts`, & skema Zod v4 di `lib/validations/`.
+- **Isomorphic Shared**: `lib/auth/{types,demoConfig}.ts`, `lib/otorisasi.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts`, & skema Zod v4 di `lib/validations/`.
 
 ```text
 .
-├── proxy.ts                      # Next.js 16 Network Boundary Route Guard (Cookie HttpOnly)
+├── proxy.ts                      # Next.js 16 Network Boundary Route Guard (getSessionCookie Better Auth)
 ├── app/
-│   ├── (auth)/                   # Area Autentikasi Publik (login <main>+htmlFor, register pasien/nakes, verifikasi-pending)
+│   ├── (auth)/                   # Area Autentikasi Publik (login <main>+htmlFor, masuk/daftar Better Auth, register pasien/nakes, verifikasi-pending)
+│   ├── dasbor/                   # Dasbor Otorisasi Berlapis Better Auth (Suspense + sesiWajib + cakupanItem)
 │   ├── (dashboard)/              # Area Terproteksi Multi-Role (layout, loading, error, not-found)
 │   │   ├── beranda/              # Server Component Ringkasan Terpadu
 │   │   ├── pasien/               # Portal Pasien (UR-P01..UR-P12 + Booking/Reschedule Zod + Family Proxy CRUD)
 │   │   ├── nakes/                # Stasiun Kerja Dokter DPJP (UR-T01..UR-T10 + Rujukan 100% PostgreSQL + Offline Sync)
 │   │   ├── staf/                 # Staf Nakes Triase & Admisi (UR-S01..UR-S04 + Rujukan 100% PostgreSQL)
 │   │   └── admin/                # Konsol Admin Regulator (UR-A01..UR-A07 + SIEM + Kill-Switch)
-│   ├── api/                      # 37 Route Handlers: 33 REST API v1 (RFC 9457) + 4 Utilitas/Alias
-│   │   ├── v1/                   # 33 Route Handlers lengkap (Core + Phase B B-01..B-10 + /cuaca + /faskes/[id]/doctors)
+│   ├── api/                      # 40 Route Handlers: 35 REST API v1 (RFC 9457) + 5 Utilitas/Auth
+│   │   ├── v1/                   # 35 Route Handlers lengkap (Core + Phase B B-01..B-10 + /cuaca + /faskes/[id]/doctors + /items/[id] + /pengguna)
+│   │   ├── auth/[...all]/route.ts# Catch-all Handler Better Auth (sign-in/sign-up/sign-out/get-session)
 │   │   ├── health/route.ts       # GET /api/health (Docker HEALTHCHECK & latensi PostgreSQL)
-│   │   ├── auth/session/route.ts # Alias kompatibilitas -> lib/api/services/session-service.ts
+│   │   ├── auth/session/route.ts # Alias kompatibilitas -> lib/api/services/session-service.ts (Better Auth)
 │   │   ├── sync/outbox/route.ts  # Alias kompatibilitas -> lib/api/services/outbox-sync-service.ts
 │   │   └── attachments/route.ts  # Alias kompatibilitas -> lib/api/services/attachments-service.ts
 │   ├── layout.tsx                # Root Layout, Montserrat, PwaRegistrar, & Metadata PWA
-│   └── page.tsx                  # Landing Page Publik (Quick Demo via demoLoginByRoleServerAction)
-├── features/                     # 42 berkas Hybrid Feature-Modular (100% <= 350 LOC, maks. 341)
+│   └── page.tsx                  # Landing Page Publik (Header Sesi Terpadu + Quick Demo via demoLoginByRoleServerAction)
+├── features/                     # 42 berkas Hybrid Feature-Modular (100% <= 350 LOC)
 │   ├── auth/                     # guard.ts (server-only), session/register/kyc/profile/family actions & FamilyMemberManager
 │   ├── appointments/             # booking-actions, reschedule-actions (Zod tanggal/jam), workflow-actions, queries, NakesDashboardClient
 │   ├── medical-records/          # crypto-service (pure HKDF), addendum-actions/helpers, exam/*, patient-detail/*, queries
@@ -171,45 +173,49 @@ Arsitektur berkas dibagi tegas ke 3 lapisan agar aman dari kebocoran bundel klie
 │   ├── dashboard/                # queries.ts (server-only) & BerandaClient
 │   └── admin/                    # monitoring-actions & verification-actions
 ├── components/
+│   ├── TombolKeluar.tsx          # Tombol keluar Server Action Better Auth di header & dasbor
 │   ├── clinical/                 # PrintableMedicalResume (Portal A4), DoctorCalendarSchedule, VitalSignsTrendChart
 │   ├── shared/                   # RoleNav (border-l-4 + lencana outbox dokter), NetworkStatusBanner, PwaRegistrar
 │   └── ui/                       # Icons.tsx (SVG Monokrom), Modal/ConfirmModal (WCAG), ToastBanner, LogoutModal, Skeleton
 ├── lib/
+│   ├── auth.ts & dal.ts          # Konfigurasi Better Auth 1.7.30 (bcryptjs + TTL 4 jam) & DAL (ambilSesi/sesiWajib)
+│   ├── otorisasi.ts              # Matriks akses deny-by-default (IZIN, boleh, cakupanItem) tanpa dependensi server
 │   ├── actions/                  # 10 fasad re-export Next.js Server Actions ("use server")
 │   ├── api/                      # server-only: auth.ts, problem.ts, openapi-spec.ts, services/{session,attachments,outbox-sync}-service.ts
-│   ├── auth/                     # types.ts (shared), demoConfig.ts, sessionStore.ts & rateLimit.ts (server-only), auth.ts (barrel)
+│   ├── auth/                     # types.ts (shared), demoConfig.ts, better-auth-session.ts & rateLimit.ts (server-only), auth.ts (barrel)
 │   ├── client/                   # Khusus peramban: session.ts (cache tampilan & syncSessionFromServer)
 │   ├── crypto/                   # hex.ts (strict Fail-Closed), hkdf.ts, aes.ts, hmac.ts (subtle.verify), index.ts
 │   ├── db/                       # prisma-client.ts (CLI/seed), prisma.ts (server-only), mockData.ts (shared types)
-│   ├── eksternal/ & layanan/     # cuaca.ts (Open-Meteo) & faskes.ts (server-only cache)
+│   ├── eksternal/ & layanan/     # cuaca.ts (Open-Meteo), faskes.ts (cache publik), & item.ts (cakupan pemilikId)
 │   ├── server/                   # server-only-noop.ts (alias Vitest)
 │   ├── storage/                  # indexedDb.ts (resilio_offline_db: cached_active_patients, outbox, media_blobs)
 │   ├── utils/                    # revalidate.ts (helper tunggal safeRevalidate)
 │   └── validations/              # Zod v4: clinical, auth, triage, patient (RescheduleAppointmentSchema), api-v1.ts + api/*
 ├── public/                       # manifest.json, icon.svg, & sw.js (PWA Service Worker aktif)
 ├── prisma/
-│   ├── schema.prisma             # Skema Relasional 18 Model & 16 Enum Prisma 7 (onDelete: Restrict)
-│   ├── migrations/               # Riwayat Migrasi Fisik SQL PostgreSQL (termasuk sessions & referrals)
+│   ├── schema.prisma             # Skema Relasional 20 Model & 16 Enum Prisma 7 (Better Auth terpadu + onDelete: Restrict)
+│   ├── migrations/               # Riwayat Migrasi Fisik SQL PostgreSQL (termasuk unify_better_auth & referrals)
 │   ├── fixtures/demo-users.ts    # Data sintetis akun demo khusus CLI/seed (tidak pernah dibundel ke klien)
-│   └── seed.ts                   # Seeder Idempoten Berbasis Upsert (enkripsi AEAD+HKDF nyata SOAP & citra medis)
-├── tests/                        # 16 Berkas Uji Otomatis Vitest (8 offline unit/mocked + 8 integrasi PostgreSQL)
+│   ├── jadikan-admin.ts          # Skrip CLI promosi peran admin terverifikasi
+│   └── seed.ts                   # Seeder Idempoten Berbasis Upsert (users + accounts Better Auth + enkripsi AEAD+HKDF nyata)
+├── tests/                        # 18 Berkas Uji Otomatis Vitest (139/139 skenario lulus)
 │   ├── crypto.test.ts            # 11 tes Kriptografi (AEAD, AAD, Fail-Closed, HKDF, Strict Hex, Web Crypto HMAC, Citra Biner)
 │   ├── validations.test.ts       # 19 tes Skema Validasi Zod v4 (termasuk 4 skenario reschedule tanggal & jam)
 │   ├── access-control.test.ts    # 20 tes Matriks RBAC/BOLA Seimbang (10 Positif vs 10 Negatif)
 │   ├── phase4-ui-a11y-devops.test.ts    # 5 tes WCAG 2.1 AA, /login htmlFor+<main>, zero orphan label, <=350 LOC, Docker
 │   ├── v035-rest-api-v1.test.ts         # 19 tes Kontrak Core REST API v1 RFC 9457
 │   ├── api-v1-phase-b.test.ts           # 8 tes Kontrak REST API v1 Phase B (B-01..B-10, 405, OpenAPI 3.1)
-│   ├── api/{cuaca,faskes,faskes-id}.test.ts & eksternal/cuaca.test.ts # Uji API Faskes & layanan eksternal (Modul 9)
-│   └── transaction, phase1..3, v034, v035-kyd-register-ui tests       # Suite integrasi PostgreSQL lengkap
+│   ├── api/{cuaca,faskes,faskes-id,akses-item}.test.ts & aksi/hapus-item.test.ts # Uji API Faskes, cuaca, & anti-IDOR Modul 10
+│   └── transaction, phase1..3, v034, v035-kyd-register-ui tests       # Suite integrasi PostgreSQL lengkap (Better Auth)
 └── docs/                         # Dokumentasi Terstruktur Laporan Tugas Besar
     ├── PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md  # Panduan uji mandiri lokal (DB/Vitest/Lighthouse/curl) & Git Tag v0.2
-    ├── api/openapi.yaml          # Spesifikasi OpenAPI 3.1.0 lengkap (33 Route Handlers /api/v1/*)
+    ├── api/openapi.yaml          # Spesifikasi OpenAPI 3.1.0 lengkap (35 Route Handlers /api/v1/*)
     ├── audit/                    # Laporan Audit Baseline (v0.2) & Audit Ulang Menyeluruh + Traceability
     ├── standar/                  # Matriks 36 Standar Acuan Internasional & Regulasi Nasional + Justifikasi
     ├── sop/                      # Panduan Simulasi Penggunaan, Diagram Alur & 7 SOP Operasional/Insiden
     ├── perubahan/                # Log Perubahan Terstruktur (Fase 1–4, v0.3.4, KKS v0.3.5, & Perombakan v0.3.6)
     ├── Tugas2/                   # Dokumen Resmi Bukti Penugasan 3 Mata Kuliah (PAW, Kriptografi, KKS)
-    ├── database.md               # Spesifikasi Basis Data (18 Entitas & 16 Enum, Relasi, CDM, LDM, PDM, DDL & Kamus Data)
+    ├── database.md               # Spesifikasi Basis Data (20 Entitas & 16 Enum, Relasi, CDM, LDM, PDM, DDL & Kamus Data)
     ├── PAW/                      # kebutuhan.md, arsitektur.md, database.md & rest_api_v1.md
     ├── KKS/                      # Indeks KKS (README.md), PANDUAN_VM_DOCKER_DAN_DEPLOYMENT.md, Security/, & Tugas2/
     └── cryptography/             # CRYPTO_SPEC.md
@@ -259,8 +265,8 @@ Arsitektur berkas dibagi tegas ke 3 lapisan agar aman dari kebocoran bundel klie
   - **PAW**: `docs/Tugas2/PAW/LaporanTugas2.md` & `docs/pengujian-milestone2.md` (10 skenario + 4 bukti validasi Zod termasuk reschedule jadwal + aksesibilitas `/login`).
   - **Kriptografi**: `KEPUTUSAN.md`, `docs/cryptography/CRYPTO_SPEC.md`, & `docs/Tugas2/Kriptografi/LaporanTugas2_Kripto.md` (AEAD, IV 96-bit, AAD context binding, strict hex validation, HKDF RFC 5869 konsisten, Web Crypto `crypto.subtle.verify`, 11 uji lulus offline).
   - **KKS**: `docs/KKS/Security/` (Tugas 1 `sec-0.1`), `docs/KKS/Tugas2/LaporanTugas2_KKS.md` & `docs/KKS/Tugas2/PANDUAN_UJI_DAN_DEMO.md` (Tugas 2 `sec-0.2`: 20 uji RBAC/BOLA seimbang, Bcrypt riil PostgreSQL, VM Ubuntu 22.04 LTS Lima Lynis `58 -> 75`, Trivy `642 [13 CRITICAL] -> 0`, SBOM CycloneDX 1.7 `237` komponen).
-- **Verifikasi Statis & Unit/Mocked Offline (`v0.3.6`)**: `npx prisma validate && npx prisma generate` lulus (**18 model & 16 enum**), `npm run lint` (`0` error, `0` warning), `npx tsc --noEmit` (`0` error), 8 berkas uji unit/mocked offline Vitest (**88/88 lulus**), dan `./scripts/verify-hardening.sh` (**5/5 pilar lulus**).
-- **Keamanan Sesi, Rate Limit & Anti-Enumeration**: Cookie sesi `resilio_session_token` (`HttpOnly`, `Secure` di produksi, `SameSite=Lax`, `Max-Age=14400`) tersimpan persisten di tabel `sessions` PostgreSQL, dilengkapi *sliding-window rate limiting* (`HTTP 429` + `Retry-After`) dan pesan error login seragam (CWE-204).
+- **Verifikasi Penuh (`v0.3.7` — Unified Better Auth)**: `npx prisma validate && npx prisma generate` lulus (**20 model & 16 enum**), `npm run lint` (`0` error, `0` warning), `npx tsc --noEmit` (`0` error), dan `npx vitest run` lulus penuh (**18/18 berkas, 139/139 pengujian passed**).
+- **Keamanan Sesi, Rate Limit & Anti-Enumeration**: Cookie sesi bertanda tangan HMAC `better-auth.session_token` (`HttpOnly`, `Secure` di produksi, `SameSite=Lax`, `Max-Age=14400` / 4 jam) dikelola Better Auth `1.7.30` (custom `bcryptjs` `$2b$10$`, `input: false`) pada tabel `sessions`/`accounts` PostgreSQL, dilengkapi *sliding-window rate limiting* (`HTTP 429` + `Retry-After`) dan pesan error login seragam (CWE-204).
 
 ### 8.3 Penggunaan Container, Virtual Machine (VM), dan Verifikasi KKS (`v0.3.5`)
 Sistem memisahkan peran **VM Linux (Host OS Server)** dan **Docker Container (Isolasi Layanan Aplikasi)** sesuai standar CIS Benchmark:

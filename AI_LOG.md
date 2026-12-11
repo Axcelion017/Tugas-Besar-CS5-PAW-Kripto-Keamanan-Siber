@@ -4,6 +4,20 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-11 — Unifikasi Penuh Autentikasi ke Better Auth `1.7.30` (`v0.3.7` — `feature/changingAuthFramework`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `feature/changingAuthFramework`
+- **Tujuan**:
+  1. Menyatukan dua sistem autentikasi paralel menjadi satu sumber kebenaran berbasis Better Auth `1.7.30` (`users`, `sessions`, `accounts`, `verifications` — total **20 model & 16 enum**) melalui migrasi `20261211100000_unify_better_auth`.
+  2. Mengonfigurasi custom `bcryptjs` (`$2b$10$`) agar hemat RAM pada VM/Docker, TTL sesi klinis 4 jam (`14400` detik, NIST SP 800-63B), dan `input: false` pada `role`/`status`/`username`.
+  3. Menghapus `lib/auth/sessionStore.ts` & `resilio_session_token`, memigrasikan `proxy.ts`, `guard.ts`, `lib/api/auth.ts`, `session-service.ts`, `session-actions.ts`, `register-actions.ts`, `app/page.tsx`, seluruh 18 berkas uji Vitest, OpenAPI 3.1 (`40` Route Handlers), dan seluruh dokumentasi proyek.
+- **Cara Verifikasi**:
+  - `npx prisma validate`, `npx prisma migrate deploy` (dev) & `npm run db:test` (uji), `npx prisma generate`, `npx prisma db seed`.
+  - `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error, `0` warning), dan `npx vitest run` (**18/18 berkas, 139/139 pengujian lulus**).
+
+---
+
 ## 2026-12-11 — Praktikum Modul 10: Autentikasi Better Auth `1.7.30` & Otorisasi Berlapis
 
 - **Tool**: Google Antigravity (Gemini Models)

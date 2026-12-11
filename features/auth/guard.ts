@@ -1,7 +1,6 @@
 import "server-only";
-import { cookies } from "next/headers";
-import { UserSession, normalizeRole } from "@/lib/auth/types";
-import { getSessionFromStoreAsync } from "@/lib/auth/sessionStore";
+import { UserSession } from "@/lib/auth/types";
+import { resolveBetterAuthSession } from "@/lib/auth/better-auth-session";
 import { prisma } from "@/lib/db/prisma";
 import { AuditAction, AuditSeverity, UserRole } from "@prisma/client";
 
@@ -68,30 +67,22 @@ export async function recordSecurityAuditBestEffort(params: {
 }
 
 /**
- * Membaca sesi autentikasi terverifikasi dari cookie HTTP-Only `resilio_session_token`
- * yang dicocokkan langsung dengan tabel `sessions` di PostgreSQL.
+ * Membaca sesi autentikasi terverifikasi dari cookie HTTP-Only `better-auth.session_token`
+ * melalui Better Auth (`auth.api.getSession`) terhadap tabel PostgreSQL `sessions`.
  */
 export async function getAuthenticatedSession(): Promise<{
   session: UserSession;
   role: NormalizedRole;
   token: string;
 } | null> {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("resilio_session_token")?.value;
-    if (!token) return null;
+  const resolved = await resolveBetterAuthSession();
+  if (!resolved) return null;
 
-    const session = await getSessionFromStoreAsync(token);
-    if (!session) return null;
-
-    return {
-      session,
-      role: normalizeRole(session.role),
-      token,
-    };
-  } catch {
-    return null;
-  }
+  return {
+    session: resolved.session,
+    role: resolved.role,
+    token: resolved.token,
+  };
 }
 
 /**
@@ -102,9 +93,9 @@ export async function requireSession(
   allowedRoles?: NormalizedRole[],
   resourceLabel?: string
 ): Promise<AuthGuardResult> {
-  const auth = await getAuthenticatedSession();
+  const authResult = await getAuthenticatedSession();
 
-  if (!auth) {
+  if (!authResult) {
     return {
       ok: false,
       status: 401,
@@ -112,15 +103,15 @@ export async function requireSession(
     };
   }
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(auth.role)) {
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(authResult.role)) {
     await recordSecurityAuditBestEffort({
-      actorId: auth.session.id,
-      actorName: auth.session.name,
-      actorRole: auth.role,
+      actorId: authResult.session.id,
+      actorName: authResult.session.name,
+      actorRole: authResult.role,
       action: AuditAction.IDOR_BLOCKED,
       targetResource: resourceLabel || "server-action",
       severity: AuditSeverity.CRITICAL,
-      detail: `RBAC Guard: Pengguna ${auth.session.name} (${auth.role}) mencoba mengakses ${resourceLabel || "aksi terproteksi"} yang hanya diizinkan untuk peran [${allowedRoles.join(", ")}].`,
+      detail: `RBAC Guard: Pengguna ${authResult.session.name} (${authResult.role}) mencoba mengakses ${resourceLabel || "aksi terproteksi"} yang hanya diizinkan untuk peran [${allowedRoles.join(", ")}].`,
     });
 
     return {
@@ -132,8 +123,8 @@ export async function requireSession(
 
   return {
     ok: true,
-    session: auth.session,
-    role: auth.role,
-    token: auth.token,
+    session: authResult.session,
+    role: authResult.role,
+    token: authResult.token,
   };
 }

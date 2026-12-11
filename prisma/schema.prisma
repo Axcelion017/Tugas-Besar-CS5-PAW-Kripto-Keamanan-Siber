@@ -132,14 +132,17 @@ enum ReferralStatus {
 // -----------------------------------------------------------------------------
 
 model User {
-  id           String        @id @default(uuid()) @db.VarChar(36)
-  username     String        @unique @db.VarChar(50)
-  email        String        @unique @db.VarChar(120)
-  passwordHash String        @map("password_hash") @db.VarChar(255)
-  role         UserRole
-  status       AccountStatus @default(PENDING)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  id            String        @id @default(uuid()) @db.VarChar(36)
+  name          String        @default("") @db.VarChar(120)
+  username      String?       @unique @db.VarChar(50)
+  email         String        @unique @db.VarChar(120)
+  emailVerified Boolean       @default(false) @map("email_verified")
+  image         String?       @db.VarChar(255)
+  passwordHash  String?       @map("password_hash") @db.VarChar(255)
+  role          UserRole      @default(pasien)
+  status        AccountStatus @default(PENDING)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
   patient        Patient?
   doctor         Doctor?
@@ -148,7 +151,9 @@ model User {
   kycSubmissions KycSubmission[]
   kydSubmissions KydSubmission[]
   troubleTickets TroubleTicket[]
+  faskes         Faskes[]
   sessions       Session[]
+  accounts       Account[]
 
   @@map("users")
 }
@@ -168,10 +173,10 @@ model Faskes {
   spesialisasiList String[]     @default([]) @map("spesialisasi_list")
   kategoriPenyakit String[]     @default([]) @map("kategori_penyakit")
   status           FaskesStatus @default(ACTIVE)
-  pemilikId        String?      @map("pemilik_id")
+  pemilikId        String?      @map("pemilik_id") @db.VarChar(36)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
 
-  pemilik           AuthUser?       @relation(fields: [pemilikId], references: [id], onDelete: Cascade)
+  pemilik           User?           @relation(fields: [pemilikId], references: [id], onDelete: Cascade)
   doctors           Doctor[]
   staffMembers      StaffMember[]
   appointments      Appointment[]
@@ -542,21 +547,22 @@ model TroubleTicket {
 }
 
 // -----------------------------------------------------------------------------
-// 17. SESI AUTENTIKASI PERSISTEN SERVER (SESSIONS)
+// 17. SESI AUTENTIKASI TERPADU BETTER AUTH (SESSIONS)
 // -----------------------------------------------------------------------------
 
 model Session {
-  token     String   @id @db.VarChar(64)
+  id        String   @id @default(uuid())
+  token     String   @unique
   userId    String   @map("user_id") @db.VarChar(36)
-  role      UserRole
-  payload   Json
   expiresAt DateTime @map("expires_at") @db.Timestamptz
-  isRevoked Boolean  @default(false) @map("is_revoked")
+  ipAddress String?  @map("ip_address") @db.VarChar(64)
+  userAgent String?  @map("user_agent") @db.Text
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, isRevoked])
+  @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
 }
@@ -594,67 +600,43 @@ model Referral {
   @@map("referrals")
 }
 
-model AuthUser {
-  id            String        @id
-  name          String
-  email         String
-  emailVerified Boolean       @default(false)
-  image         String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  role          String?       @default("PENGGUNA")
-  authsessions  AuthSession[]
-  authaccounts  AuthAccount[]
-  faskes        Faskes[]
+// -----------------------------------------------------------------------------
+// 19. KREDENSIAL & AKUN PROVIDER BETTER AUTH (ACCOUNTS)
+// -----------------------------------------------------------------------------
 
-  @@unique([email])
-  @@map("authUser")
-}
-
-model AuthSession {
-  id        String   @id
-  expiresAt DateTime
-  token     String
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  ipAddress String?
-  userAgent String?
-  userId    String
-  authuser  AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([token])
-  @@index([userId])
-  @@map("authSession")
-}
-
-model AuthAccount {
-  id                    String    @id
-  accountId             String
-  providerId            String
-  userId                String
-  authuser              AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken           String?
-  refreshToken          String?
-  idToken               String?
-  accessTokenExpiresAt  DateTime?
-  refreshTokenExpiresAt DateTime?
+model Account {
+  id                    String    @id @default(uuid())
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id") @db.VarChar(36)
+  accessToken           String?   @map("access_token") @db.Text
+  refreshToken          String?   @map("refresh_token") @db.Text
+  idToken               String?   @map("id_token") @db.Text
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at") @db.Timestamptz
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at") @db.Timestamptz
   scope                 String?
-  password              String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  password              String?   @db.VarChar(255)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@map("authAccount")
+  @@map("accounts")
 }
 
-model AuthVerification {
-  id         String   @id
+// -----------------------------------------------------------------------------
+// 20. TOKEN VERIFIKASI BETTER AUTH (VERIFICATIONS)
+// -----------------------------------------------------------------------------
+
+model Verification {
+  id         String   @id @default(uuid())
   identifier String
   value      String
-  expiresAt  DateTime
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([identifier])
-  @@map("authVerification")
+  @@map("verifications")
 }

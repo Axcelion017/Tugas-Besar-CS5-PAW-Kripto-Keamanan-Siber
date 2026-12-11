@@ -1,14 +1,17 @@
 import "server-only";
 import bcrypt from "bcryptjs";
-import { AccountStatus } from "@prisma/client";
+import { isAPIError } from "better-auth/api";
+import { AccountStatus, AuditAction, AuditSeverity } from "@prisma/client";
 import { NextRequest } from "next/server";
+import { auth } from "@/lib/auth";
 import { normalizeRole, type UserSession } from "@/lib/auth/types";
-import { prisma } from "@/lib/db/prisma";
 import {
-  registerSessionAsync,
-  revokeSessionAsync,
-  getSessionFromStoreAsync,
-} from "@/lib/auth/sessionStore";
+  buildUserSessionById,
+  extractSetCookieHeaders,
+  resolveBetterAuthSession,
+} from "@/lib/auth/better-auth-session";
+import { recordSecurityAuditBestEffort } from "@/features/auth/guard";
+import { prisma } from "@/lib/db/prisma";
 import {
   checkRateLimit,
   resetRateLimit,
@@ -20,7 +23,7 @@ export type AuthenticateSessionOutcome =
   | {
       ok: true;
       session: UserSession;
-      sessionToken: string;
+      setCookies: string[];
       targetRole: string;
       maxAge: number;
     }
@@ -66,31 +69,15 @@ export async function authenticateAndCreateSession(
         { doctor: { strNumber: cleanId } },
       ],
     },
-    include: {
-      patient: true,
-      doctor: { include: { faskes: { select: { nama: true } } } },
-      staffMember: { include: { faskes: { select: { nama: true } } } },
+    select: {
+      id: true,
+      email: true,
+      status: true,
     },
   });
 
   if (!dbUser) {
     await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
-    return {
-      ok: false,
-      status: 401,
-      slug: "unauthorized",
-      title: "Unauthorized",
-      message: UNIFORM_LOGIN_ERROR,
-    };
-  }
-
-  const isBcryptHash =
-    dbUser.passwordHash.startsWith("$2a$") || dbUser.passwordHash.startsWith("$2b$");
-  const isPasswordMatch = isBcryptHash
-    ? await bcrypt.compare(password, dbUser.passwordHash)
-    : false;
-
-  if (!isPasswordMatch) {
     return {
       ok: false,
       status: 401,
@@ -110,69 +97,95 @@ export async function authenticateAndCreateSession(
     };
   }
 
+  let setCookies: string[] = [];
+  try {
+    const signInRes = await auth.api.signInEmail({
+      body: {
+        email: dbUser.email,
+        password,
+      },
+      headers: request.headers,
+      asResponse: true,
+    });
+
+    if (!signInRes.ok) {
+      return {
+        ok: false,
+        status: 401,
+        slug: "unauthorized",
+        title: "Unauthorized",
+        message: UNIFORM_LOGIN_ERROR,
+      };
+    }
+
+    setCookies = extractSetCookieHeaders(signInRes.headers);
+  } catch (error) {
+    if (isAPIError(error)) {
+      return {
+        ok: false,
+        status: 401,
+        slug: "unauthorized",
+        title: "Unauthorized",
+        message: UNIFORM_LOGIN_ERROR,
+      };
+    }
+    throw error;
+  }
+
   resetRateLimit(rateLimitKey);
 
-  const roleStr = dbUser.role.toString();
-  const role: UserSession["role"] =
-    roleStr === "nakes"
-      ? "nakes"
-      : roleStr === "pasien"
-      ? "pasien"
-      : (roleStr as "admin" | "staf");
+  const built = await buildUserSessionById(dbUser.id);
+  if (!built) {
+    return {
+      ok: false,
+      status: 403,
+      slug: "forbidden",
+      title: "Forbidden",
+      message: "Akun tidak aktif atau tidak ditemukan.",
+    };
+  }
 
-  const displayName =
-    dbUser.doctor?.name ||
-    dbUser.patient?.name ||
-    dbUser.staffMember?.name ||
-    dbUser.username;
-
-  const session: UserSession = {
-    id: dbUser.id,
-    name: displayName,
-    username: dbUser.username,
-    role,
-    nik: dbUser.patient?.nik,
-    strNumber: dbUser.doctor?.strNumber,
-    sipNumber: dbUser.doctor?.sipNumber,
-    specialization: dbUser.doctor?.specialty,
-    faskesId: dbUser.doctor?.faskesId || dbUser.staffMember?.faskesId,
-    faskesName: dbUser.doctor?.faskes?.nama || dbUser.staffMember?.faskes?.nama,
-    status: dbUser.status === AccountStatus.VERIFIED ? "VERIFIED" : "PENDING",
-    allergies: dbUser.patient?.allergies || [],
-    bloodType: dbUser.patient?.bloodType || undefined,
-    phone: dbUser.patient?.emergencyContactPhone || undefined,
-    encryptionKeyHex: dbUser.patient?.encryptionKeyHex || undefined,
-    posisiStaf: dbUser.staffMember?.posisi as UserSession["posisiStaf"],
-  };
-
-  const sessionToken = crypto.randomUUID();
-  const maxAge = 14400; // 4 Jam
-  await registerSessionAsync(sessionToken, session, maxAge);
+  await recordSecurityAuditBestEffort({
+    actorId: built.session.id,
+    actorName: built.session.name,
+    actorRole: built.role,
+    action: AuditAction.LOGIN,
+    targetResource: request.nextUrl.pathname,
+    severity: AuditSeverity.INFO,
+    ipAddress: clientIp,
+    userAgent: request.headers.get("user-agent") || "JagaMedis API Client",
+    detail: `Autentikasi Better Auth berhasil untuk ${built.session.name} (${built.role}).`,
+  });
 
   return {
     ok: true,
-    session,
-    sessionToken,
-    targetRole: normalizeRole(session.role),
-    maxAge,
+    session: built.session,
+    setCookies,
+    targetRole: normalizeRole(built.session.role),
+    maxAge: 14400,
   };
 }
 
-export async function inspectSessionToken(token?: string) {
-  if (!token) return null;
-  const session = await getSessionFromStoreAsync(token);
-  if (!session) return null;
+export async function inspectSessionFromRequest(request: NextRequest) {
+  const resolved = await resolveBetterAuthSession(request.headers);
+  if (!resolved) return null;
   return {
     authenticated: true as const,
-    sessionTokenPreview: `${token.slice(0, 8)}...`,
-    role: normalizeRole(session.role),
-    name: session.name,
-    session,
+    sessionTokenPreview: `${resolved.token.slice(0, 8)}...`,
+    role: resolved.role,
+    name: resolved.session.name,
+    session: resolved.session,
   };
 }
 
-export async function revokeSessionToken(token?: string) {
-  if (token) {
-    await revokeSessionAsync(token);
+export async function revokeSessionFromRequest(request: NextRequest): Promise<string[]> {
+  try {
+    const signOutRes = await auth.api.signOut({
+      headers: request.headers,
+      asResponse: true,
+    });
+    return extractSetCookieHeaders(signOutRes.headers);
+  } catch {
+    return [];
   }
 }

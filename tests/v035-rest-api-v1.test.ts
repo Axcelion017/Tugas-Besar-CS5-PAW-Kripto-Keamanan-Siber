@@ -76,8 +76,18 @@ const mockGetSession = vi.hoisted(() => vi.fn());
 const mockAudit = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/auth/sessionStore", () => ({
-  getSessionFromStoreAsync: mockGetSession,
+vi.mock("@/lib/auth/better-auth-session", () => ({
+  resolveBetterAuthSession: async () => {
+    const s = await mockGetSession();
+    if (!s) return null;
+    const role =
+      s.role === "doctor" || s.role === "nakes"
+        ? "nakes"
+        : s.role === "patient" || s.role === "pasien"
+        ? "pasien"
+        : s.role;
+    return { session: s, role, token: "tok-v1-test", email: "user@jagamedis.test" };
+  },
 }));
 vi.mock("@/features/auth/guard", () => ({
   getAuthenticatedSession: vi.fn().mockResolvedValue(null),
@@ -120,7 +130,7 @@ function makeRequest(
     headers.set("Content-Type", options.contentType ?? "application/json");
   }
   if (options.token) {
-    headers.set("cookie", `resilio_session_token=${options.token}`);
+    headers.set("cookie", `better-auth.session_token=${options.token}`);
   }
   return new NextRequest(`http://localhost:3000${path}`, {
     method: options.method ?? "GET",

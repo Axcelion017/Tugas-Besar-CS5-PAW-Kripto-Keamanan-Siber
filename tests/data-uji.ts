@@ -1,4 +1,4 @@
-import { FaskesStatus, FaskesType } from "@prisma/client";
+import { AccountStatus, FaskesStatus, FaskesType, UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import type { SesiPengguna } from "@/lib/dal";
 
@@ -7,6 +7,7 @@ export const A: SesiPengguna = {
   name: "Pengguna A Uji",
   email: "a@contoh.test",
   peran: "PENGGUNA",
+  hisRole: "pasien",
 };
 
 export const B: SesiPengguna = {
@@ -14,6 +15,7 @@ export const B: SesiPengguna = {
   name: "Pengguna B Uji",
   email: "b@contoh.test",
   peran: "PENGGUNA",
+  hisRole: "pasien",
 };
 
 export const ADMIN: SesiPengguna = {
@@ -21,6 +23,7 @@ export const ADMIN: SesiPengguna = {
   name: "Admin Uji",
   email: "admin@contoh.test",
   peran: "ADMIN",
+  hisRole: "admin",
 };
 
 export const ITEM_A_ID = "FAS-MOD10-A1";
@@ -45,23 +48,44 @@ export async function buatDataUji() {
     },
   });
 
-  await prisma.authSession.deleteMany({
-    where: { authuser: { email: { endsWith: "@contoh.test" } } },
+  await prisma.session.deleteMany({
+    where: { user: { email: { endsWith: "@contoh.test" } } },
   });
 
-  await prisma.authAccount.deleteMany({
-    where: { authuser: { email: { endsWith: "@contoh.test" } } },
+  await prisma.account.deleteMany({
+    where: { user: { email: { endsWith: "@contoh.test" } } },
   });
 
-  await prisma.authUser.deleteMany({
+  await prisma.user.deleteMany({
     where: { email: { endsWith: "@contoh.test" } },
   });
 
-  await prisma.authUser.createMany({
+  await prisma.user.createMany({
     data: [
-      { id: A.id, name: A.name, email: A.email, role: A.peran },
-      { id: B.id, name: B.name, email: B.email, role: B.peran },
-      { id: ADMIN.id, name: ADMIN.name, email: ADMIN.email, role: ADMIN.peran },
+      {
+        id: A.id,
+        name: A.name,
+        username: "mod10_user_a",
+        email: A.email,
+        role: UserRole.pasien,
+        status: AccountStatus.VERIFIED,
+      },
+      {
+        id: B.id,
+        name: B.name,
+        username: "mod10_user_b",
+        email: B.email,
+        role: UserRole.pasien,
+        status: AccountStatus.VERIFIED,
+      },
+      {
+        id: ADMIN.id,
+        name: ADMIN.name,
+        username: "mod10_admin",
+        email: ADMIN.email,
+        role: UserRole.admin,
+        status: AccountStatus.VERIFIED,
+      },
     ],
   });
 

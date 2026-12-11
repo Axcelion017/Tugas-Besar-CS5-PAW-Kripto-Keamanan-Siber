@@ -1,4 +1,4 @@
-# Spesifikasi REST API v1 — JagaMedis (`v0.3.6`)
+# Spesifikasi REST API v1 — JagaMedis (`v0.3.7`)
 
 Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada JagaMedis sesuai **RFC 9110 (HTTP Semantics)**, **RFC 9457 (Problem Details for HTTP APIs)**, **OpenAPI 3.1.0**, konvensi **Next.js 16 Route Handlers** (`await context.params`), validasi modular **Zod v4** (`lib/validations/api/*`), serta pemisahan wewenang **4-Role RBAC & Anti-BOLA**.
 
@@ -6,11 +6,11 @@ Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada 
 
 ## 1. Konvensi Global API v1
 
-- **Base Path**: `/api/v1` (total **33 Route Handler files** di `app/api/v1/` + **4 utility/compatibility routes** di `app/api/` = **37 Route Handlers**).
+- **Base Path**: `/api/v1` (total **35 Route Handler files** di `app/api/v1/` + **5 utility/auth routes** di `app/api/` termasuk `/api/auth/[...all]` Better Auth = **40 Route Handlers**).
 - **Spesifikasi Mesin-Terbaca**:
   - Endpoint dinamis: `GET /api/v1/openapi.json` ([app/api/v1/openapi.json/route.ts](../../app/api/v1/openapi.json/route.ts), sumber di [lib/api/openapi-spec.ts](../../lib/api/openapi-spec.ts))
   - Berkas statis YAML: [docs/api/openapi.yaml](../api/openapi.yaml)
-- **Autentikasi**: Cookie HTTP-Only `resilio_session_token` yang diverifikasi terhadap tabel PostgreSQL `sessions` melalui `requireApiSession()` ([lib/api/auth.ts](../../lib/api/auth.ts)).
+- **Autentikasi**: Cookie HTTP-Only `better-auth.session_token` bertanda tangan HMAC (TTL 4 jam, custom `bcryptjs` `$2b$10$`) yang diverifikasi oleh Better Auth terhadap tabel PostgreSQL `sessions` melalui `requireApiSession()` ([lib/api/auth.ts](../../lib/api/auth.ts)) dan `ambilSesi()` ([lib/dal.ts](../../lib/dal.ts)).
 - **Format Respons Sukses**:
   - `200 OK` / `201 Created`: `{ "data": ... }` (dengan header `Location` pada `201 Created`; pada endpoint koleksi menyertakan `meta` jika terpaginasi).
   - `204 No Content`: body kosong untuk operasi `DELETE` yang sukses.
@@ -41,7 +41,7 @@ Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada 
 
 ---
 
-## 2. Katalog Lengkap Endpoint Aktif — `/api/v1/*` (33 Route Handlers, Core + Phase B Lengkap)
+## 2. Katalog Lengkap Endpoint Aktif — `/api/v1/*` (35 Route Handlers, Core + Phase B + Otorisasi Berlapis Better Auth)
 
 ### A. Autentikasi Sesi & Spesifikasi OpenAPI
 | Metode | Path | Peran | ID Kebutuhan | Kode Status | Implementasi |
@@ -115,16 +115,23 @@ Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada 
 | `GET`, `POST` | `/api/v1/trouble-tickets` | Semua (scoped) | `UR-P08`, `UR-A05` | `200`/`201`, `400`, `401`, `422`, `500` | `app/api/v1/trouble-tickets/route.ts` |
 | `GET`, `PATCH`, `DELETE` | `/api/v1/trouble-tickets/[id]` | Pemilik / `admin` | `UR-P08`, `UR-A05` | `200`/`204`, `400`, `401`, `403`, `404`, `409`, `422`, `500` | `app/api/v1/trouble-tickets/[id]/route.ts` |
 
+### H. Otorisasi Berlapis Better Auth (Kepemilikan Item & DTO Pengguna Minimal)
+| Metode | Path | Peran | ID Kebutuhan | Kode Status | Implementasi |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `GET`, `PATCH`, `DELETE` | `/api/v1/items/[id]` | Pemilik (`pemilikId`) / `admin` | Modul 10 / Anti-IDOR (`404`) | `200`/`204`, `400`, `401`, `404`, `409`, `422`, `500` | `app/api/v1/items/[id]/route.ts` |
+| `GET` | `/api/v1/pengguna` | `admin` (`pengguna:lihat`) | Modul 10 / DTO Minimal | `200`, `401`, `403` | `app/api/v1/pengguna/route.ts` |
+
 ---
 
 ## 3. Arsitektur Layanan Internal & Rute Kompatibilitas (`/api/*`)
 
 Untuk mencegah duplikasi logika antara `/api/v1/*` dan rute kompatibilitas lama, seluruh logika bisnis server dipusatkan ke `lib/api/services/` (dengan `import "server-only"`):
 
-| Layanan Server (`lib/api/services/`) | Rute Kanonis (`/api/v1/*`) | Rute Infrastruktur / Alias (`/api/*`) | Keterangan |
+| Layanan Server (`lib/api/services/` & `lib/auth.ts`) | Rute Kanonis (`/api/v1/*`) | Rute Infrastruktur / Auth (`/api/*`) | Keterangan |
 | :--- | :--- | :--- | :--- |
+| `lib/auth.ts` (Better Auth `1.7.30`) | — | `/api/auth/[...all]` (`GET`, `POST`) | Handler resmi Better Auth (`sign-in`, `sign-up`, `sign-out`, `get-session`) dengan custom `bcryptjs` & TTL 4 jam. |
 | — | — | `GET /api/health` | Endpoint probe infrastruktur Docker `HEALTHCHECK` (sengaja tidak di-versioning). |
-| `lib/api/services/session-service.ts` | `/api/v1/auth/session` (RFC 9457 + `Retry-After`) | `/api/auth/session` (alias kompatibilitas) | Validasi Bcrypt + sliding-window rate limiter + CWE-204 dummy hash. |
+| `lib/api/services/session-service.ts` | `/api/v1/auth/session` (RFC 9457 + `Retry-After`) | `/api/auth/session` (alias kompatibilitas) | Lookup NIK/username/STR/email + Better Auth `signInEmail` (`bcryptjs`) + sliding-window rate limiter + CWE-204 dummy hash. |
 | `lib/api/services/attachments-service.ts` | `/api/v1/medical-records/[id]/attachments` & `/api/v1/attachments/[id]` | `/api/attachments` (alias kompatibilitas) | Anti-BOLA citra medis terenkripsi + verifikasi struktur heksadesimal & HMAC. |
 | `lib/api/services/outbox-sync-service.ts` | `/api/v1/sync/outbox` (RFC 9457) | `/api/sync/outbox` (alias kompatibilitas) | Sinkronisasi antrean luring PWA + cek karantina faskes + verifikasi HMAC Web Crypto. |
 

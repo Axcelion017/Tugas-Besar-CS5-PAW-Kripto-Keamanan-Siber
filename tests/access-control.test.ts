@@ -45,20 +45,20 @@ const mockPrisma = vi.hoisted(() => ({
   $transaction: vi.fn(),
 }));
 
-const mockGetSession = vi.hoisted(() => vi.fn());
-const mockCookieGet = vi.hoisted(() => vi.fn());
+const mockResolveSession = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/auth/sessionStore", () => ({
-  getSessionFromStoreAsync: mockGetSession,
+vi.mock("@/lib/auth/better-auth-session", () => ({
+  resolveBetterAuthSession: mockResolveSession,
 }));
 vi.mock("next/headers", () => ({
-  cookies: vi.fn(async () => ({ get: mockCookieGet })),
+  headers: vi.fn(async () => new Headers()),
 }));
 vi.mock("@/lib/utils/revalidate", () => ({
   safeRevalidate: vi.fn(),
 }));
 
+import { normalizeRole } from "@/lib/auth/types";
 import { proxy } from "@/proxy";
 import { POST as createFaskes } from "@/app/api/v1/faskes/route";
 import { PATCH as quarantineFaskes } from "@/app/api/v1/faskes/[id]/quarantine/route";
@@ -117,7 +117,7 @@ function makeRequest(
 ): NextRequest {
   const headers = new Headers();
   if (options.token) {
-    headers.set("cookie", `resilio_session_token=${options.token}`);
+    headers.set("cookie", `better-auth.session_token=${options.token}`);
   }
   if (options.body !== undefined) {
     headers.set("content-type", "application/json");
@@ -130,8 +130,16 @@ function makeRequest(
 }
 
 function setActiveSession(session: UserSession | null, token = "tok-valid-256bit-session-token") {
-  mockGetSession.mockResolvedValue(session);
-  mockCookieGet.mockReturnValue(session ? { value: token } : undefined);
+  mockResolveSession.mockResolvedValue(
+    session
+      ? {
+          session,
+          role: normalizeRole(session.role),
+          token,
+          email: `${session.username}@jagamedis.test`,
+        }
+      : null
+  );
 }
 
 describe("JagaMedis RBAC, BOLA/IDOR, & Network Guard Access Control Tests (Sub-CPMK 3 KKS — 10 Positif vs 10 Negatif)", () => {

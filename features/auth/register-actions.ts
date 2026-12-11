@@ -26,15 +26,9 @@ export async function registerPasienServerAction(
     validation.data;
 
   try {
-    const existingUser = await prisma.user.findFirst({
-      where: { OR: [{ email }, { patient: { nik } }] },
-    });
-
+    const existingUser = await prisma.user.findFirst({ where: { OR: [{ email }, { patient: { nik } }] } });
     if (existingUser) {
-      return {
-        success: false,
-        message: "NIK atau alamat email sudah terdaftar di sistem JagaMedis.",
-      };
+      return { success: false, message: "NIK atau alamat email sudah terdaftar di sistem JagaMedis." };
     }
 
     const userId = `P-${Date.now().toString().slice(-6)}`;
@@ -61,12 +55,16 @@ export async function registerPasienServerAction(
       await tx.user.create({
         data: {
           id: userId,
+          name: namaLengkap,
           username: nik,
           email,
           passwordHash,
           role: "pasien",
           status: AccountStatus.PENDING,
         },
+      });
+      await tx.account.create({
+        data: { id: `acc-cred-${userId}`, accountId: userId, providerId: "credential", userId, password: passwordHash },
       });
 
       await tx.patient.create({
@@ -132,15 +130,9 @@ export async function registerPasienCepatServerAction(
   const cleanEmail = email.trim().toLowerCase();
 
   try {
-    const existing = await prisma.user.findFirst({
-      where: { OR: [{ username: cleanUsername }, { email: cleanEmail }] },
-    });
-
+    const existing = await prisma.user.findFirst({ where: { OR: [{ username: cleanUsername }, { email: cleanEmail }] } });
     if (existing) {
-      return {
-        success: false,
-        message: "Username atau alamat email sudah terdaftar di sistem. Gunakan yang lain.",
-      };
+      return { success: false, message: "Username atau alamat email sudah terdaftar di sistem. Gunakan yang lain." };
     }
 
     const userId = `P-${Date.now().toString().slice(-6)}`;
@@ -152,12 +144,16 @@ export async function registerPasienCepatServerAction(
       await tx.user.create({
         data: {
           id: userId,
+          name: namaLengkap,
           username: cleanUsername,
           email: cleanEmail,
           passwordHash,
           role: "pasien",
           status: AccountStatus.PENDING,
         },
+      });
+      await tx.account.create({
+        data: { id: `acc-cred-${userId}`, accountId: userId, providerId: "credential", userId, password: passwordHash },
       });
 
       const defaultKeyHex = Array.from(crypto.getRandomValues(new Uint8Array(32)))
@@ -279,12 +275,16 @@ export async function registerNakesServerAction(
       await tx.user.create({
         data: {
           id: userId,
+          name: namaLengkap,
           username: cleanUsername,
           email: cleanEmail,
           passwordHash,
           role: UserRole.nakes,
           status: AccountStatus.PENDING,
         },
+      });
+      await tx.account.create({
+        data: { id: `acc-cred-${userId}`, accountId: userId, providerId: "credential", userId, password: passwordHash },
       });
 
       await tx.doctor.create({

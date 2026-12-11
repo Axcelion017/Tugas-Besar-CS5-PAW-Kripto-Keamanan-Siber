@@ -8,12 +8,11 @@ import {
 } from "../features/medical-records/crypto-service";
 import { verifyBinaryAttachmentHMAC, encryptBinaryAttachment } from "../lib/crypto/aes";
 import { verifyHMAC } from "../lib/crypto/hmac";
+import { resolveBetterAuthSession } from "../lib/auth/better-auth-session";
 import {
-  SERVER_ACTIVE_SESSIONS,
-  registerSessionAsync,
-  getSessionFromStoreAsync,
-  revokeSessionAsync,
-} from "../lib/auth/sessionStore";
+  signInTestUserCookie,
+  signOutTestCookie,
+} from "./helpers/better-auth-test-cookie";
 import { AssignDpjpSchema } from "../lib/validations/triage";
 import { toggleFaskesKillSwitchServerAction } from "../lib/actions/faskes";
 import { approveKycServerAction } from "../lib/actions/auth";
@@ -25,35 +24,23 @@ import { FaskesStatus } from "@prisma/client";
 describe("Fase 1 Quality Gates — Keamanan Server-Side, Sesi Persisten & Kriptografi Nyata", () => {
   const masterKeyHex = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 
-  describe("F1.1 — Sesi Persisten PostgreSQL & Penolakan Cookie Tanpa Sesi", () => {
-    test("1. Sesi persisten bertahan di PostgreSQL meskipun cache RAM server dibersihkan (simulasi restart)", async () => {
-      const testToken = `test-session-${crypto.randomUUID()}`;
-      await registerSessionAsync(
-        testToken,
-        {
-          id: "P-101",
-          name: "Budi Santoso",
-          username: "budi",
-          role: "pasien",
-          status: "VERIFIED",
-        },
-        3600
+  describe("F1.1 — Sesi Persisten PostgreSQL Better Auth & Penolakan Cookie Tanpa Sesi", () => {
+    test("1. Sesi Better Auth bertanda tangan bertahan di PostgreSQL dan gagal setelah logout", async () => {
+      const cookiePair = await signInTestUserCookie(
+        "P-101",
+        "budi.santoso@gmail.com",
+        "patient123"
       );
 
-      // Simulasikan server restart dengan mengosongkan RAM cache sepenuhnya
-      SERVER_ACTIVE_SESSIONS.delete(testToken);
-      expect(SERVER_ACTIVE_SESSIONS.has(testToken)).toBe(false);
-
-      // Wajib tetap pulih dari tabel `sessions` PostgreSQL
-      const recovered = await getSessionFromStoreAsync(testToken);
+      // Verifikasi langsung ke PostgreSQL `sessions` via Better Auth (tanpa RAM cache)
+      const recovered = await resolveBetterAuthSession(new Headers({ cookie: cookiePair }));
       expect(recovered).not.toBeNull();
-      expect(recovered?.id).toBe("P-101");
+      expect(recovered?.session.id).toBe("P-101");
       expect(recovered?.role).toBe("pasien");
 
       // Setelah dicabut (logout), wajib tidak dapat diakses lagi
-      await revokeSessionAsync(testToken);
-      SERVER_ACTIVE_SESSIONS.delete(testToken);
-      const afterRevoke = await getSessionFromStoreAsync(testToken);
+      await signOutTestCookie(cookiePair);
+      const afterRevoke = await resolveBetterAuthSession(new Headers({ cookie: cookiePair }));
       expect(afterRevoke).toBeNull();
     });
   });
@@ -124,7 +111,8 @@ describe("Fase 1 Quality Gates — Keamanan Server-Side, Sesi Persisten & Kripto
 
       // Pastikan ciphertext bukan Hex JSON plaintext
       const rawDecoded = Buffer.from(b1.encryptedPayload, "hex").toString("utf-8");
-      expect(rawDecoded.trim().startsWith("{")).toBe(false);
+      expect(rawDecoded).not.toContain("subjective");
+      expect(() => JSON.parse(rawDecoded)).toThrow();
 
       // Dekripsi dengan konteks yang benar berhasil 100%
       const dec = await decryptMedicalRecordPayload(b1, masterKeyHex, ctx);

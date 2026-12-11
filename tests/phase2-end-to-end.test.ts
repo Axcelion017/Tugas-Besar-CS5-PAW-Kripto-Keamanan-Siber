@@ -1,16 +1,17 @@
 import { describe, test, expect, vi, afterAll } from "vitest";
 import { AccountStatus, AppointmentStatus, FaskesStatus, Gender } from "@prisma/client";
 import { prisma } from "../lib/db/prisma";
-import { registerSessionAsync, revokeSessionAsync } from "../lib/auth/sessionStore";
+import {
+  signInTestUserCookie,
+  signOutTestCookie,
+} from "./helpers/better-auth-test-cookie";
 
-let currentMockSessionToken: string | null = null;
+let currentMockCookie: string | null = null;
 
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(currentMockCookie ? { cookie: currentMockCookie } : {}),
   cookies: async () => ({
-    get: (name: string) =>
-      name === "resilio_session_token" && currentMockSessionToken
-        ? { value: currentMockSessionToken }
-        : undefined,
+    get: () => undefined,
     set: vi.fn(),
     delete: vi.fn(),
   }),
@@ -36,7 +37,7 @@ import { toggleFaskesKillSwitchServerAction } from "../lib/actions/faskes";
 import { rejectKycServerAction, submitKycVerificationServerAction } from "../lib/actions/auth";
 
 describe("Fase 2 Quality Gates — Eliminasi Split-Brain & Integritas Alur End-to-End 4 Peran (100% PostgreSQL)", () => {
-  const createdSessionTokens: string[] = [];
+  const createdSessionCookies: string[] = [];
 
   async function loginAs(
     role: "pasien" | "staf" | "nakes" | "admin",
@@ -48,50 +49,41 @@ describe("Fase 2 Quality Gates — Eliminasi Split-Brain & Integritas Alur End-t
       faskesName: string;
     }> = {}
   ) {
-    const defaults = {
-      pasien: { id: "P-101", name: "Budi Santoso", username: "budi" },
-      staf: {
-        id: "STF-01",
-        name: "Ns. Rina Wati, S.Kep",
-        username: "staf_rina",
-        faskesId: "FAS-01",
-        faskesName: "RSUP Dr. Sardjito",
-      },
-      nakes: {
-        id: "DOC-01",
-        name: "dr. Andi Pratama, Sp.PD",
-        username: "dr_andi",
-        faskesId: "FAS-01",
-        faskesName: "RSUP Dr. Sardjito",
-      },
-      admin: { id: "ADM-01", name: "Admin Regulator Kemenkes", username: "admin" },
+    const defaultCreds = {
+      pasien: { id: "P-101", email: "budi.santoso@gmail.com", password: "patient123" },
+      staf: { id: "STF-01", email: "maya.nurse@sardjito.id", password: "nurse123" },
+      nakes: { id: "DOC-01", email: "dr.andi@resilio.id", password: "doctor123" },
+      admin: { id: "ADM-01", email: "admin.regulator@kemkes.go.id", password: "admin123" },
     }[role];
 
-    const token = `phase2-test-${role}-${crypto.randomUUID()}`;
-    await registerSessionAsync(
-      token,
-      {
-        ...defaults,
-        ...overrides,
-        role,
-        status: "VERIFIED",
-      },
-      3600
-    );
-    createdSessionTokens.push(token);
-    currentMockSessionToken = token;
-    return token;
+    const targetId = overrides.id || defaultCreds.id;
+    let targetEmail = defaultCreds.email;
+    let targetPassword = defaultCreds.password;
+
+    if (overrides.id && overrides.id !== defaultCreds.id) {
+      const dbUser = await prisma.user.findUniqueOrThrow({
+        where: { id: overrides.id },
+        select: { email: true },
+      });
+      targetEmail = dbUser.email;
+      targetPassword = overrides.id.startsWith("DOC-") ? "doctor123" : "TestKycPass123!";
+    }
+
+    const cookiePair = await signInTestUserCookie(targetId, targetEmail, targetPassword);
+    createdSessionCookies.push(cookiePair);
+    currentMockCookie = cookiePair;
+    return cookiePair;
   }
 
   afterAll(async () => {
-    currentMockSessionToken = null;
-    for (const token of createdSessionTokens) {
-      await revokeSessionAsync(token).catch(() => {});
+    currentMockCookie = null;
+    for (const cookiePair of createdSessionCookies) {
+      await signOutTestCookie(cookiePair);
     }
   });
 
   test("1. Seluruh Server Actions baru Fase 2 (Admin, Staf, Ruang Periksa) menolak tegas tanpa sesi (401)", async () => {
-    currentMockSessionToken = null;
+    currentMockCookie = null;
 
     const adminSummary = await getAdminDashboardSummaryServerAction();
     expect(adminSummary.success).toBe(false);

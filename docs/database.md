@@ -1,12 +1,12 @@
-# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.6`)
+# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.7`)
 
-Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **18 model relasional & 16 enum** aktif di PostgreSQL 17 + Prisma 7. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
+Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **20 model relasional & 16 enum** aktif di PostgreSQL 17 + Prisma 7 + Better Auth `1.7.30` terpadu. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
 
 ---
 
 ## 1. Identifikasi Entitas Sistem
 
-Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **18 entitas** (dan **16 enum**) yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), sesi persisten server, rujukan digital lintas faskes, serta arsitektur keamanan *Zero-Knowledge*:
+Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **20 entitas** (dan **16 enum**) yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), autentikasi & sesi terpadu Better Auth, kepemilikan faskes (`pemilik_id`), rujukan digital lintas faskes, serta arsitektur keamanan *Zero-Knowledge*:
 
 1. **`User` (`users`)**: Entitas induk autentikasi dan kredensial akses seluruh pengguna sistem (Pasien, Nakes, Staf, Admin).
 2. **`Faskes` (`faskes`)**: Entitas master data Fasilitas Pelayanan Kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas) beserta status isolasi siber (*Kill-Switch*).
@@ -24,8 +24,10 @@ Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **18
 14. **`KycSubmission` (`kyc_submissions`)**: Entitas permohonan verifikasi identitas kependudukan digital (e-KYC) pasien dengan foto fisik KTP dan swafoto ber-watermark.
 15. **`KydSubmission` (`kyd_submissions`)**: Entitas permohonan verifikasi legalitas izin praktik dokter (e-KYD) dengan dokumen STR dan SIP resmi.
 16. **`TroubleTicket` (`trouble_tickets`)**: Entitas pelaporan kendala teknis sistem dan sengketa ketidaksesuaian data medis dari pengguna ke regulator.
-17. **`Session` (`sessions`)** *(ditambahkan pada Fase 1 — migrasi `20261126011004_add_persistent_sessions`)*: Entitas penyimpanan token sesi autentikasi HTTP-Only secara persisten di PostgreSQL (beserta `payload` JSON, `expiresAt`, dan status pencabutan `isRevoked`) agar sesi bertahan pasca-restart server dan mendukung invalidasi instan.
+17. **`Session` (`sessions`)** *(disatukan ke Better Auth — migrasi `20261211100000_unify_better_auth`)*: Entitas penyimpanan sesi autentikasi HTTP-Only terpadu (`better-auth.session_token`, TTL 4 jam, `ip_address`, `user_agent`, `expires_at`) di PostgreSQL agar sesi bertahan pasca-restart server dan mendukung invalidasi instan.
 18. **`Referral` (`referrals`)** *(ditambahkan pada `v0.3.6` — migrasi `20261210070000_add_referrals_table`, beserta enum `ReferralUrgency` & `ReferralStatus`)*: Entitas surat rujukan digital lintas faskes yang menggantikan penyimpanan `localStorage` lama pada `/staf/rujukan` dan `/nakes/rujukan`. Mengikat pasien, faskes asal, faskes tujuan, dokter perujuk, dan berkas rekam medis pendukung dengan transisi status `ISSUED -> ACCEPTED -> COMPLETED` (atau `CANCELLED`) serta *auto-consent* faskes tujuan.
+19. **`Account` (`accounts`)** *(ditambahkan pada `v0.3.7` — migrasi `20261211100000_unify_better_auth`)*: Entitas kredensial dan akun provider Better Auth (`provider_id = "credential"`, `password` Bcrypt `$2b$10$`) yang terikat ke `users.id` (`onDelete: Cascade`).
+20. **`Verification` (`verifications`)** *(ditambahkan pada `v0.3.7` — migrasi `20261211100000_unify_better_auth`)*: Entitas token verifikasi berbatas waktu Better Auth (siap untuk verifikasi email, reset kata sandi, dan MFA Email OTP pada `P-08b`).
 
 ---
 
@@ -906,6 +908,17 @@ Menyimpan tiket laporan permasalahan fungsional, kegagalan sinkronisasi offline,
 | `status` | `ticket_status_enum`| Tidak | `'OPEN'` | Status resolusi: `OPEN`, `INVESTIGATING`, `RESOLVED`. |
 | `created_at` | `TIMESTAMPTZ` | Tidak | `CURRENT_TIMESTAMP` | Waktu pelaporan tiket dikirimkan. |
 | `resolved_at` | `TIMESTAMPTZ` | Ya | `NULL` | Waktu penyelesaian laporan oleh tim teknis regulator. |
+
+---
+
+### 7.15 Tabel Terpadu Better Auth (`sessions`, `accounts`, `verifications`) & Kolom Tambahan `users`/`faskes` (`v0.3.7`)
+Diterapkan melalui migrasi `20261211100000_unify_better_auth` agar seluruh autentikasi HIS 4-peran dan otorisasi berlapis Modul 10 menggunakan satu *single source of truth*:
+
+- **Tambahan pada `users`**: `name VARCHAR(120) NOT NULL DEFAULT ''`, `email_verified BOOLEAN NOT NULL DEFAULT false`, `image VARCHAR(255) NULL`, `username VARCHAR(50) NULL UNIQUE`, `password_hash VARCHAR(255) NULL`, `role user_role_enum NOT NULL DEFAULT 'pasien'`.
+- **Tambahan pada `faskes`**: `pemilik_id VARCHAR(36) NULL` dengan indeks `faskes_pemilik_id_idx` dan `FK -> users(id) ON DELETE CASCADE` untuk penegakan cakupan kepemilikan (`cakupanItem`).
+- **Tabel `sessions`** (terpadu Better Auth): `id TEXT PK`, `token TEXT UNIQUE NOT NULL`, `user_id VARCHAR(36) NOT NULL FK -> users(id) ON DELETE CASCADE`, `expires_at TIMESTAMPTZ NOT NULL` (TTL 4 jam / `14400`s), `ip_address VARCHAR(64) NULL`, `user_agent TEXT NULL`, `created_at TIMESTAMPTZ`, `updated_at TIMESTAMPTZ` (indeks `user_id` & `expires_at`).
+- **Tabel `accounts`**: `id TEXT PK`, `account_id TEXT NOT NULL`, `provider_id TEXT NOT NULL` (`'credential'`), `user_id VARCHAR(36) NOT NULL FK -> users(id) ON DELETE CASCADE`, `password VARCHAR(255) NULL` (hash `bcryptjs` `$2b$10$`), token OAuth opsional (`access_token`, `refresh_token`, `id_token`, `scope`), `created_at`, `updated_at` (indeks `user_id`).
+- **Tabel `verifications`**: `id TEXT PK`, `identifier TEXT NOT NULL`, `value TEXT NOT NULL`, `expires_at TIMESTAMPTZ NOT NULL`, `created_at`, `updated_at` (indeks `identifier`).
 
 ---
 

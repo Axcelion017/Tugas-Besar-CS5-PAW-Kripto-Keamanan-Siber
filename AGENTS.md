@@ -9,31 +9,31 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 <!-- END:nextjs-agent-rules -->
 
 
-## 1. Project Identity & Tech Stack (`v0.3.6`)
+## 1. Project Identity & Tech Stack (`v0.3.7` — Unified Better Auth)
 
 **JagaMedis** (formerly *Resilio-Health*) is a Cryptographic Offline-First Hospital Information System (HIS) and Electronic Medical Record (RME) built across three integrated coursework tracks: **PAW** (Web Application Development), **Kriptografi**, and **KKS** (Cybersecurity).
 
-- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **37 API Route Handlers + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
-- **Database & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **18 models & 16 enums**, including `sessions` & `referrals`), Zod `^4.6.7`, `bcryptjs ^3.0.3` (10 salt rounds `$2b$10$`).
+- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **40 API Route Handlers + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
+- **Database, Auth & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **20 models & 16 enums**, including unified Better Auth `users`, `sessions`, `accounts`, `verifications`, `faskes.pemilik_id`, & `referrals`), **Better Auth `1.7.30`** (`lib/auth.ts` with custom `bcryptjs ^3.0.3` 10-round `$2b$10$`, 4-hour clinical session TTL `14400s`, `input: false` on `role`/`status`, `nextCookies()`), Zod `^4.6.7`.
 - **Visualization & Offline PWA**: Recharts `^3.10.1`, W3C Web Crypto API (`lib/crypto/hex.ts` strict hex, pure `HKDF-SHA256`, `AES-256-GCM`, constant-time `crypto.subtle.verify` HMAC), IndexedDB (`resilio_offline_db`), Service Worker (`public/sw.js`), Web Manifest (`public/manifest.json`).
-- **Quality & Security Overrides**: Vitest `^5.1.2` (`npx vitest run` — **16 test files**: 8 offline unit/mocked suites [88 scenarios] + 8 PostgreSQL-integrated suites), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
+- **Quality & Security Overrides**: Vitest `^5.1.2` (`npx vitest run` — **18 test files, 139 tests passed**), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
 
 ---
 
 ## 2. Architecture, Routing & RBAC Conventions
 
 - **3-Tier Client/Server/Shared Module Boundary**:
-  - **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts` (wraps `lib/db/prisma-client.ts` used by CLI `tsx prisma/seed.ts`), `lib/auth/{sessionStore,rateLimit}.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/faskes.ts`, `features/auth/guard.ts`, `features/*/queries.ts`. Vitest maps `"server-only"` to `lib/server/server-only-noop.ts`.
+  - **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts` (wraps `lib/db/prisma-client.ts` used by CLI `tsx prisma/seed.ts`), `lib/auth.ts`, `lib/dal.ts`, `lib/auth/{better-auth-session,rateLimit}.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/{faskes,item}.ts`, `features/auth/guard.ts`, `features/*/queries.ts`. Vitest maps `"server-only"` to `lib/server/server-only-noop.ts`.
   - **Client-Side (`"use client"`, `lib/client/`, `lib/storage/`)**: `lib/client/session.ts`, `lib/storage/indexedDb.ts`, `components/`, interactive pages (zero hardcoded credentials/passwords; demo login runs via `demoLoginByRoleServerAction`, seed fixtures isolated in `prisma/fixtures/demo-users.ts`).
-  - **Isomorphic Shared**: `lib/auth/{types,demoConfig}.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts`, `lib/validations/*`.
-- **Hybrid Feature-Modular (`features/`)**: Business logic, queries, and workspaces live in `features/{auth,appointments,medical-records,referrals,dashboard,admin}/`. All **42 files** in `features/` are strictly `<= 350` LOC (max `341` LOC, ISO/IEC 25010).
-- **Server Actions vs Shared Server State**: `lib/actions/*` serves as thin `"use server"` compatibility facades. Shared server modules (`lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`, `lib/api/services/*`) **must** live in non-`"use server"` files so both Server Actions and Route Handlers can import them without Next.js compiler errors.
+  - **Isomorphic Shared**: `lib/auth/{types,demoConfig}.ts`, `lib/otorisasi.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts`, `lib/validations/*`.
+- **Hybrid Feature-Modular (`features/`)**: Business logic, queries, and workspaces live in `features/{auth,appointments,medical-records,referrals,dashboard,admin}/`. All **42 files** in `features/` are strictly `<= 350` LOC (ISO/IEC 25010).
+- **Server Actions vs Shared Server State**: `lib/actions/*` serves as thin `"use server"` compatibility facades. Shared server modules (`lib/auth/better-auth-session.ts`, `lib/auth/rateLimit.ts`, `lib/api/services/*`) **must** live in non-`"use server"` files so both Server Actions and Route Handlers can import them without Next.js compiler errors.
 - **Network Boundary vs True Auth Enforcement**:
-  - `proxy.ts` (`export function proxy(request: NextRequest)`, the Next.js 16 replacement for deprecated `middleware.ts`) checks `resilio_session_token` cookie presence and length on `/beranda`, `/pasien`, `/staf`, `/nakes`, and `/admin` as an outer perimeter only.
-  - **Cookie existence alone is never sufficient**: 100% of clinical and protected Server Actions and Route Handlers must validate the session token against PostgreSQL `sessions` (`expiresAt`), verify role (`allowedRoles`), and enforce object consent (`access_grants` / 6-digit PIN) via `requireSession()` (`features/auth/guard.ts`) or `requireApiSession()` (`lib/api/auth.ts`), recording `IDOR_BLOCKED` on violations.
-- **REST API Layout (37 Route Handlers)**:
-  - **33 REST API v1 routes** under `app/api/v1/*` (Core + complete Phase B `B-01`..`B-10`, `/faskes/[id]/doctors`, `/cuaca`, `405` immutability on `PUT`/`DELETE /medical-records/[id]`, `GET /api/v1/openapi.json`) standardized on **RFC 9457 (`application/problem+json`)** with modular Zod v4 schemas in `lib/validations/api/*`.
-  - **4 utility/compatibility routes** under `app/api/{health,auth/session,sync/outbox,attachments}` (`GET /api/health` remains unversioned for Docker `HEALTHCHECK`; the other 3 delegate to `lib/api/services/*`).
+  - `proxy.ts` (`export function proxy(request: NextRequest)`) checks `better-auth.session_token` cookie presence via `getSessionCookie(request)` on `/dasbor`, `/beranda`, `/pasien`, `/staf`, `/nakes`, and `/admin` as an optimistic outer perimeter only.
+  - **Cookie existence alone is never sufficient**: 100% of clinical and protected Server Actions and Route Handlers must validate the HMAC-signed Better Auth session against PostgreSQL `sessions` (`expiresAt`), verify role (`allowedRoles` / `boleh`), and enforce object consent/ownership (`access_grants` / 6-digit PIN / `cakupanItem`) via `requireSession()` (`features/auth/guard.ts`), `requireApiSession()` (`lib/api/auth.ts`), or `ambilSesi()`/`sesiWajib()` (`lib/dal.ts`), recording `IDOR_BLOCKED` on violations.
+- **REST API Layout (40 Route Handlers)**:
+  - **35 REST API v1 routes** under `app/api/v1/*` (Core + Phase B `B-01`..`B-10`, `/faskes/[id]/doctors`, `/cuaca`, `/items/[id]`, `/pengguna`, `405` immutability on `PUT`/`DELETE /medical-records/[id]`, `GET /api/v1/openapi.json`) standardized on **RFC 9457 (`application/problem+json`)** with modular Zod v4 schemas in `lib/validations/api/*`.
+  - **5 utility/auth routes** under `app/api/{health,auth/[...all],auth/session,sync/outbox,attachments}` (`GET /api/health` remains unversioned for Docker `HEALTHCHECK`; `/api/auth/[...all]` hosts Better Auth; the other 3 delegate to `lib/api/services/*`).
 - **4 RBAC Roles**: `pasien`, `staf` (admission & triage), `nakes` (DPJP doctor), and `admin` (regulator, e-KYC/e-KYD, SIEM, Faskes Ransomware Kill-Switch `QUARANTINED`). Demo login accounts (`dr_andi`, `suster_maya`, `budi`, `admin`) are gated by `NEXT_PUBLIC_ENABLE_DEMO_LOGIN`.
 - **UI, A11y & Error Handling**:
   - Clean enterprise UI using monochrome SVG icons (`components/ui/Icons.tsx`) and zero casual emojis.
@@ -64,7 +64,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 4. Database, Zero-Knowledge Cryptography & Security Hardening
 
 - **Database (`prisma/schema.prisma`)**:
-  - **18 models & 16 enums** on PostgreSQL 17 (including `Referral`, `ReferralUrgency`, `ReferralStatus` removing remaining `localStorage` on `/staf/rujukan` & `/nakes/rujukan`); enforce `onDelete: Restrict` across medical/master entities (Permenkes No. 24/2022 retention) and immutable addenda (`version + 1`, never overwrite/delete clinical history).
+  - **20 models & 16 enums** on PostgreSQL 17 (including unified Better Auth `users`, `sessions`, `accounts`, `verifications`, `faskes.pemilik_id`, & `referrals`); enforce `onDelete: Restrict` across medical/master entities (Permenkes No. 24/2022 retention) and immutable addenda (`version + 1`, never overwrite/delete clinical history).
   - Strictly separate searchable operational metadata (`primary_icd10`, timestamps, foreign keys) from client-side encrypted clinical payloads (`encrypted_payload`, `iv_hex`, `hmac_digest`) in `medical_records` and `medical_images`.
   - `prisma/seed.ts` is idempotent (`upsert`), seeds `$2b$10$` Bcrypt hashes, genuinely encrypts seeded SOAP & `medicalImages` via HKDF+AEAD+HMAC, seeds 2 `Referral` records, and syncs appointment dates to WIB (`Asia/Jakarta`). Re-run `npx prisma db seed` if date-sensitive seed tests fail on a new calendar day.
 - **Cryptography (`lib/crypto/`, `features/medical-records/crypto-service.ts`)**:

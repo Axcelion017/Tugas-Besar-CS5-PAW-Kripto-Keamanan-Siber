@@ -1,14 +1,17 @@
 "use server";
 
-import { cookies } from "next/headers";
+import bcrypt from "bcryptjs";
+import { isAPIError } from "better-auth/api";
+import { cookies, headers } from "next/headers";
+import { AccountStatus, AuditAction, AuditSeverity } from "@prisma/client";
+import { auth } from "@/lib/auth";
 import { UserSession, normalizeRole } from "@/lib/auth/types";
 import { isDemoLoginEnabled } from "@/lib/auth/demoConfig";
-import { LoginSchema } from "@/lib/validations/auth";
 import {
-  registerSessionAsync,
-  revokeSessionAsync,
-  getSessionFromStoreAsync,
-} from "@/lib/auth/sessionStore";
+  buildUserSessionById,
+  resolveBetterAuthSession,
+} from "@/lib/auth/better-auth-session";
+import { LoginSchema } from "@/lib/validations/auth";
 import { recordSecurityAuditBestEffort } from "@/features/auth/guard";
 import {
   checkRateLimit,
@@ -17,8 +20,7 @@ import {
   UNIFORM_LOGIN_ERROR,
 } from "@/lib/auth/rateLimit";
 import { prisma } from "@/lib/db/prisma";
-import { AccountStatus, AuditAction, AuditSeverity } from "@prisma/client";
-import bcrypt from "bcryptjs";
+import { DEMO_USERS } from "@/prisma/fixtures/demo-users";
 
 export interface ServerAuthResponse {
   success: boolean;
@@ -44,7 +46,7 @@ export async function loginServerAction(
   const rateCheck = checkRateLimit(rateLimitKey, { maxAttempts: 10, windowMs: 60_000 });
   if (!rateCheck.allowed) {
     await recordSecurityAuditBestEffort({
-      actorId: "ANON",
+      actorId: null,
       actorName: cleanId.slice(0, 40),
       actorRole: "pasien",
       action: AuditAction.IDOR_BLOCKED,
@@ -58,8 +60,6 @@ export async function loginServerAction(
     };
   }
 
-  let userSession: UserSession | null = null;
-
   try {
     const dbUser = await prisma.user.findFirst({
       where: {
@@ -70,33 +70,12 @@ export async function loginServerAction(
           { doctor: { strNumber: cleanId } },
         ],
       },
-      include: {
-        patient: true,
-        doctor: { include: { faskes: { select: { nama: true } } } },
-        staffMember: { include: { faskes: { select: { nama: true } } } },
-      },
+      select: { id: true, email: true, status: true },
     });
 
     if (!dbUser) {
-      // Pembandingan dummy Bcrypt agar waktu respons setara (CWE-204 / OWASP ASVS V2.2.2)
       await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
-      return {
-        success: false,
-        message: UNIFORM_LOGIN_ERROR,
-      };
-    }
-
-    const isBcryptHash =
-      dbUser.passwordHash.startsWith("$2a$") || dbUser.passwordHash.startsWith("$2b$");
-    const isPasswordMatch = isBcryptHash
-      ? await bcrypt.compare(password, dbUser.passwordHash)
-      : false;
-
-    if (!isPasswordMatch) {
-      return {
-        success: false,
-        message: UNIFORM_LOGIN_ERROR,
-      };
+      return { success: false, message: UNIFORM_LOGIN_ERROR };
     }
 
     if (dbUser.status === AccountStatus.SUSPENDED || dbUser.status === AccountStatus.REJECTED) {
@@ -106,112 +85,79 @@ export async function loginServerAction(
       };
     }
 
+    try {
+      await auth.api.signInEmail({
+        body: { email: dbUser.email, password },
+        headers: await headers(),
+      });
+    } catch (err) {
+      if (isAPIError(err)) {
+        return { success: false, message: UNIFORM_LOGIN_ERROR };
+      }
+      throw err;
+    }
+
     resetRateLimit(rateLimitKey);
 
-    const roleStr = dbUser.role.toString();
-    const role: UserSession["role"] =
-      roleStr === "nakes"
-        ? "nakes"
-        : roleStr === "pasien"
-        ? "pasien"
-        : (roleStr as "admin" | "staf");
+    const built = await buildUserSessionById(dbUser.id);
+    if (!built) {
+      return { success: false, message: UNIFORM_LOGIN_ERROR };
+    }
 
-    const displayName =
-      dbUser.doctor?.name ||
-      dbUser.patient?.name ||
-      dbUser.staffMember?.name ||
-      dbUser.username;
+    const targetRole = normalizeRole(built.session.role);
+    await recordSecurityAuditBestEffort({
+      actorId: built.session.id,
+      actorName: built.session.name,
+      actorRole: targetRole,
+      action: AuditAction.LOGIN,
+      targetResource: "/login",
+      severity: AuditSeverity.INFO,
+      detail: `Autentikasi Better Auth berhasil untuk ${built.session.name} (${targetRole}).`,
+    });
 
-    userSession = {
-      id: dbUser.id,
-      name: displayName,
-      username: dbUser.username,
-      role,
-      nik: dbUser.patient?.nik,
-      strNumber: dbUser.doctor?.strNumber,
-      sipNumber: dbUser.doctor?.sipNumber,
-      specialization: dbUser.doctor?.specialty,
-      faskesId: dbUser.doctor?.faskesId || dbUser.staffMember?.faskesId,
-      faskesName: dbUser.doctor?.faskes?.nama || dbUser.staffMember?.faskes?.nama,
-      status: dbUser.status === AccountStatus.VERIFIED ? "VERIFIED" : "PENDING",
-      allergies: dbUser.patient?.allergies || [],
-      bloodType: dbUser.patient?.bloodType || undefined,
-      phone: dbUser.patient?.emergencyContactPhone || undefined,
-      encryptionKeyHex: dbUser.patient?.encryptionKeyHex || undefined,
-      posisiStaf: dbUser.staffMember?.posisi as UserSession["posisiStaf"],
-    };
+    try {
+      const cookieStore = await cookies();
+      cookieStore.delete("resilio_user_role");
+    } catch {
+      // Diabaikan di luar request context
+    }
+
+    return { success: true, session: built.session, targetRole };
   } catch (dbErr) {
-    console.error("[Auth] Prisma User Login Lookup error:", dbErr);
+    console.error("[Auth] Better Auth Login error:", dbErr);
     return {
       success: false,
       message: "Layanan autentikasi basis data sedang tidak tersedia. Coba beberapa saat lagi.",
     };
   }
+}
 
-  const sessionToken = crypto.randomUUID();
-  const maxAge = 14400; // 4 Jam
-
-  await registerSessionAsync(sessionToken, userSession, maxAge);
-  const targetRole = normalizeRole(userSession.role);
-
-  await recordSecurityAuditBestEffort({
-    actorId: userSession.id,
-    actorName: userSession.name,
-    actorRole: targetRole,
-    action: AuditAction.LOGIN,
-    targetResource: "/login",
-    severity: AuditSeverity.INFO,
-    detail: `Autentikasi berhasil untuk ${userSession.name} (${targetRole}) dengan sesi persisten HTTP-Only.`,
-  });
+export async function logoutServerAction(): Promise<{ success: boolean }> {
+  try {
+    await auth.api.signOut({ headers: await headers() });
+  } catch {
+    // Tetap bersihkan cookie lokal walau sesi sudah kedaluwarsa
+  }
 
   try {
     const cookieStore = await cookies();
-    cookieStore.set("resilio_session_token", sessionToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge,
-      path: "/",
-    });
+    cookieStore.delete("better-auth.session_token");
     cookieStore.delete("resilio_user_role");
   } catch {
     // Diabaikan di luar request context
   }
 
-  return { success: true, session: userSession, targetRole };
-}
-
-export async function logoutServerAction(): Promise<{ success: boolean }> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("resilio_session_token")?.value;
-
-  if (token) {
-    await revokeSessionAsync(token);
-  }
-
-  cookieStore.delete("resilio_session_token");
-  cookieStore.delete("resilio_user_role");
-
   return { success: true };
 }
 
 export async function getServerSessionData(): Promise<UserSession | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("resilio_session_token")?.value;
-  if (!token) return null;
-  return getSessionFromStoreAsync(token);
+  const resolved = await resolveBetterAuthSession();
+  return resolved?.session ?? null;
 }
-
-const DEMO_USERNAME_BY_ROLE: Record<"nakes" | "staf" | "pasien" | "admin", string> = {
-  nakes: "dr_andi",
-  staf: "suster_maya",
-  pasien: "budi",
-  admin: "admin",
-};
 
 /**
  * Akses cepat demo terisolasi di sisi server (dikendalikan NEXT_PUBLIC_ENABLE_DEMO_LOGIN).
- * Menghilangkan kata sandi demo hardcode dari komponen klien TSX.
+ * Menerbitkan sesi Better Auth asli melalui fixture server-only tanpa password di bundel klien.
  */
 export async function demoLoginByRoleServerAction(
   requestedRole: "nakes" | "staf" | "pasien" | "admin"
@@ -223,70 +169,24 @@ export async function demoLoginByRoleServerAction(
     };
   }
 
-  const demoUsername = DEMO_USERNAME_BY_ROLE[requestedRole];
-  if (!demoUsername) {
+  const demoAccount = DEMO_USERS[requestedRole];
+  if (!demoAccount) {
     return { success: false, message: "Peran demo tidak valid." };
   }
 
   try {
-    const dbUser = await prisma.user.findUnique({
-      where: { username: demoUsername },
-      include: {
-        patient: true,
-        doctor: { include: { faskes: { select: { nama: true } } } },
-        staffMember: { include: { faskes: { select: { nama: true } } } },
-      },
+    await auth.api.signInEmail({
+      body: { email: demoAccount.email, password: demoAccount.password },
+      headers: await headers(),
     });
 
-    if (!dbUser || dbUser.status === AccountStatus.SUSPENDED || dbUser.status === AccountStatus.REJECTED) {
+    const built = await buildUserSessionById(demoAccount.id);
+    if (!built) {
       return { success: false, message: "Akun demo tidak ditemukan atau sedang nonaktif." };
     }
 
-    const displayName =
-      dbUser.doctor?.name ||
-      dbUser.patient?.name ||
-      dbUser.staffMember?.name ||
-      dbUser.username;
-
-    const userSession: UserSession = {
-      id: dbUser.id,
-      name: displayName,
-      username: dbUser.username,
-      role: requestedRole,
-      nik: dbUser.patient?.nik,
-      strNumber: dbUser.doctor?.strNumber,
-      sipNumber: dbUser.doctor?.sipNumber,
-      specialization: dbUser.doctor?.specialty,
-      faskesId: dbUser.doctor?.faskesId || dbUser.staffMember?.faskesId,
-      faskesName: dbUser.doctor?.faskes?.nama || dbUser.staffMember?.faskes?.nama,
-      status: dbUser.status === AccountStatus.VERIFIED ? "VERIFIED" : "PENDING",
-      allergies: dbUser.patient?.allergies || [],
-      bloodType: dbUser.patient?.bloodType || undefined,
-      phone: dbUser.patient?.emergencyContactPhone || undefined,
-      encryptionKeyHex: dbUser.patient?.encryptionKeyHex || undefined,
-      posisiStaf: dbUser.staffMember?.posisi as UserSession["posisiStaf"],
-    };
-
-    const sessionToken = crypto.randomUUID();
-    const maxAge = 14400;
-    await registerSessionAsync(sessionToken, userSession, maxAge);
-    const targetRole = normalizeRole(userSession.role);
-
-    try {
-      const cookieStore = await cookies();
-      cookieStore.set("resilio_session_token", sessionToken, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        maxAge,
-        path: "/",
-      });
-      cookieStore.delete("resilio_user_role");
-    } catch {
-      // Diabaikan di luar request context
-    }
-
-    return { success: true, session: userSession, targetRole };
+    const targetRole = normalizeRole(built.session.role);
+    return { success: true, session: built.session, targetRole };
   } catch (dbErr) {
     console.error("[Auth] Demo Login Error:", dbErr);
     return {

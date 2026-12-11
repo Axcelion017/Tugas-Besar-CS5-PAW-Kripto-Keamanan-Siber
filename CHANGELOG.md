@@ -4,6 +4,16 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [v0.3.7] - 2026-12-11 — Unifikasi Penuh Autentikasi ke Better Auth `1.7.30` (`feature/changingAuthFramework`)
+
+### Konsolidasi Mesin Autentikasi Tunggal (*Single Source of Truth*)
+- **Penyatuan Skema Prisma (`20` Model & `16` Enum)**: Menghapus 4 tabel duplikat sementara (`authUser`, `authSession`, `authAccount`, `authVerification`) dan menyatukan `User` (`users`), `Session` (`sessions`), `Account` (`accounts`), `Verification` (`verifications`), serta relasi `Faskes.pemilikId -> users.id` melalui migrasi `20261211100000_unify_better_auth` (termasuk migrasi otomatis kredensial Bcrypt existing ke `accounts`).
+- **Optimasi Produksi `lib/auth.ts`**: Mengonfigurasi Better Auth `1.7.30` dengan custom `bcryptjs` (`$2b$10$`, <4 KB RAM/hash vs ~32 MB `scrypt` untuk mencegah OOM pada VM/Docker), TTL sesi klinis **4 jam (`14400` detik)** sesuai NIST SP 800-63B & ISO 27799, serta `input: false` pada `role`, `status`, dan `username`.
+- **Eliminasi `sessionStore.ts` & Cookie Ganda**: Menghapus `lib/auth/sessionStore.ts` dan `resilio_session_token`, menggantikannya dengan `lib/auth/better-auth-session.ts` berbasis cookie tunggal bertanda tangan HMAC `better-auth.session_token` pada `proxy.ts`, `features/auth/{guard,session-actions,register-actions}.ts`, `lib/api/auth.ts`, `lib/api/services/session-service.ts`, `app/api/{,v1/}auth/session/route.ts`, dan `app/page.tsx`.
+- **Sinkronisasi OpenAPI 3.1, 18 Suite Vitest, & Dokumentasi**: Memperbarui `lib/api/openapi-spec.ts` & `docs/api/openapi.yaml` (`35` `/api/v1/*` + `5` `/api/*` = `40` Route Handlers), memperbarui seluruh 18 berkas Vitest (`tests/helpers/better-auth-test-cookie.ts`, **139/139 lulus**), serta menyelaraskan `README.md`, `AGENTS.md`, `docs/PAW/*`, `docs/database.md`, `EVALUASI.md`, dan `AI_LOG.md`.
+
+---
+
 ## [Modul 10] - 2026-12-11 — Autentikasi Better Auth 1.7.30 & Otorisasi Berlapis (PAW Modul 10)
 > Dokumen teknis & bukti uji lengkap: [docs/praktikum/modul10.md](docs/praktikum/modul10.md)
 

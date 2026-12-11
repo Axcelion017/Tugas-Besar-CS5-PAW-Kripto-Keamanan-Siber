@@ -1,4 +1,4 @@
-# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.6` — PAW)
+# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.7` — PAW)
 
 Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas batas **Client-Side vs Server-Side vs Isomorphic Shared**, hierarki komponen antarmuka, strategi *Hybrid Feature-Modular* (`<= 350` LOC), Server Components, **REST API v1 lengkap berstandar RFC 9457 & OpenAPI 3.1** (`docs/PAW/rest_api_v1.md`), arsitektur *Offline-First* PWA, serta kontrak antarmuka bertipe (*strictly typed interfaces*) pada sistem **JagaMedis** (sebelumnya Resilio-Health).
 
@@ -38,11 +38,11 @@ Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas ba
   - **Kepatuhan Medikolegal Permenkes No. 24/2022**: Mengunci batasan fisiologis tanda vital (sistolik 70–250 mmHg, diastolik 40–150 mmHg, suhu 30–45°C), kode diagnosis ICD-10 resmi (`z.enum`), dan pernyataan keabsahan medikolegal sebelum data dapat dienkripsi AES-256-GCM.
   - **Penanganan Umpan Balik Real-Time**: Menyediakan pemetaan galat spesifik per kolom (`validationErrors[field]`) serta banner peringatan ringkas di antarmuka pengguna tanpa memicu unhandled runtime exception.
 
-### 1.6 Alur Server Actions & Keamanan Cookie Sesi Stateful
-- **Keputusan**: Menerapkan modul Server Action `"use server"` di `lib/actions/` (`clinical.ts` dan `auth.ts`) serta penerbitan cookie sesi HTTP-Only (`resilio_session_token`).
+### 1.6 Alur Server Actions & Keamanan Cookie Sesi Stateful (Better Auth Terpadu)
+- **Keputusan**: Menerapkan modul Server Action `"use server"` di `lib/actions/` + `features/auth/` serta autentikasi terpadu **Better Auth `1.7.30`** dengan cookie sesi HTTP-Only bertanda tangan HMAC (`better-auth.session_token`, TTL 4 jam, custom `bcryptjs` `$2b$10$`).
 - **Alasan**:
-  - **Pipeline 6-Tahap Ketat**: Menjalankan alur berurutan: Sesi -> Validasi Bentuk (Zod) -> Validasi Semantik (Alergi UR-T10) -> Mutasi Kripto (AES-GCM/HMAC) -> `revalidatePath` -> `redirect`.
-  - **Keamanan Cookie Sesi HTTP-Only**: Cookie dikonfigurasikan dengan `HttpOnly: true`, `SameSite: "lax"`, `Max-Age: 14400`, dan `Path: "/"` guna melindungi token sesi dari eksfiltrasi XSS di peramban.
+  - **Pipeline 6-Tahap Ketat**: Menjalankan alur berurutan: Sesi (`requireSession`/`ambilSesi`) -> Validasi Bentuk (Zod) -> Validasi Semantik (Alergi UR-T10 / `cakupanItem`) -> Mutasi Kripto (AES-GCM/HMAC) -> `revalidatePath` -> `redirect`.
+  - **Keamanan Cookie Sesi HTTP-Only**: Cookie dikonfigurasikan dengan `HttpOnly: true`, `SameSite: "lax"`, `Max-Age: 14400` (4 jam, NIST SP 800-63B), dan `Path: "/"` guna melindungi token sesi dari eksfiltrasi XSS di peramban.
   - **Stateful Invalidation (UU PDP)**: Mendukung pembatalan hak akses instan (*Instant Revocation*) di sisi server saat pasien mencabut persetujuan (*1-Click Revoke*) atau saat pengguna logout.
 
 ### 1.7 Integrasi Basis Data PostgreSQL Riil & Prisma 7 ORM (Clean Architecture Backend)
@@ -54,7 +54,7 @@ Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas ba
 ### 1.8 *Hybrid Feature-Modular* (`features/` $\le 350$ LOC), 3-Tier Client/Server Boundary & REST API v1 Lengkap (`v0.3.6`)
 - **Keputusan**:
   - **Isolasi 3-Lapisan Modul**:
-    1. **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts`, `lib/auth/sessionStore.ts`, `lib/auth/rateLimit.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/faskes.ts`, `features/auth/guard.ts`, `features/*/queries.ts`, dan seluruh Server Actions di `features/` + fasad `lib/actions/`.
+    1. **Server-Side (`import "server-only"`, `"use server"`, `app/api/**`)**: `lib/db/prisma.ts`, `lib/auth.ts`, `lib/dal.ts`, `lib/auth/better-auth-session.ts`, `lib/auth/rateLimit.ts`, `lib/api/{auth,problem,openapi-spec}.ts`, `lib/api/services/{session,attachments,outbox-sync}-service.ts`, `lib/layanan/{faskes,item}.ts`, `features/auth/guard.ts`, `features/*/queries.ts`, dan seluruh Server Actions di `features/` + fasad `lib/actions/`.
     2. **Client-Side (`"use client"`, `lib/client/`)**: `lib/client/session.ts` (cache UI sesi non-kritis), `lib/storage/indexedDb.ts` (PWA outbox & blob terenkripsi), `components/`, dan halaman/workspace interaktif. Tidak ada kredensial/password/fixture server di bundel klien; login demo berjalan via `demoLoginByRoleServerAction`.
     3. **Isomorphic Shared**: `lib/auth/types.ts`, `lib/auth/demoConfig.ts`, `lib/crypto/{hex,hkdf,aes,hmac,index}.ts` (Web Crypto API murni), dan skema Zod v4 di `lib/validations/` + `lib/validations/api/*`.
   - **REST API v1 Lengkap (`33` Route Handlers `/api/v1/*` + `4` utility/alias `/api/*` = `37` total)**: Seluruh Core + Phase B (`B-01`..`B-10`) berstandar RFC 9457 (`application/problem+json`) dan terdokumentasi di `GET /api/v1/openapi.json` serta `docs/api/openapi.yaml`.
@@ -111,7 +111,7 @@ features/                          # 42 berkas domain modular (100% <= 350 LOC)
 lib/                               # Primitif & utilitas terpisah tegas Client / Server / Shared
 ├── actions/                       # 10 fasad re-export Server Actions ("use server")
 ├── api/                           # server-only: auth.ts, problem.ts, openapi-spec.ts, services/{session,attachments,outbox-sync}-service.ts
-├── auth/                          # types.ts (shared), demoConfig.ts (shared), sessionStore.ts & rateLimit.ts (server-only), auth.ts (barrel)
+├── auth/                          # types.ts (shared), demoConfig.ts (shared), better-auth-session.ts & rateLimit.ts (server-only), auth.ts (barrel)
 ├── client/                        # Khusus peramban: session.ts (cache tampilan sesi & syncSessionFromServer)
 ├── crypto/                        # Isomorfik Web Crypto: hex.ts (strict Fail-Closed), hkdf.ts, aes.ts, hmac.ts (subtle.verify), index.ts
 ├── db/                            # prisma-client.ts (CLI/seed), prisma.ts (server-only), mockData.ts (shared types & seed data)
