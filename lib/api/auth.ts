@@ -1,8 +1,8 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { AuditAction, AuditSeverity } from "@prisma/client";
-import { UserSession, normalizeRole } from "@/lib/auth/types";
-import { getSessionFromStoreAsync } from "@/lib/auth/sessionStore";
+import { UserSession } from "@/lib/auth/types";
+import { resolveBetterAuthSession } from "@/lib/auth/better-auth-session";
 import {
   NormalizedRole,
   getAuthenticatedSession,
@@ -24,8 +24,8 @@ export type ApiAuthResult =
 
 /**
  * Guard autentikasi & RBAC terpusat khusus Route Handler `/api/v1/*`.
- * Membaca cookie HTTP-Only `resilio_session_token` dari `NextRequest` (atau fallback `next/headers`),
- * memverifikasi terhadap PostgreSQL `sessions`, dan mengembalikan respons RFC 9457 jika gagal.
+ * Memverifikasi cookie HTTP-Only `better-auth.session_token` melalui Better Auth
+ * terhadap tabel PostgreSQL `sessions`, dan mengembalikan respons RFC 9457 jika gagal.
  */
 export async function requireApiSession(
   request: NextRequest,
@@ -35,25 +35,12 @@ export async function requireApiSession(
   const instance = request.nextUrl.pathname;
   const label = resourceLabel || instance;
 
-  let session: UserSession | null = null;
-  let role: NormalizedRole = "pasien";
-  let token = request.cookies.get("resilio_session_token")?.value || "";
+  const hasRequestCookie = Boolean(request.headers.get("cookie"));
+  const resolved = hasRequestCookie
+    ? await resolveBetterAuthSession(request.headers)
+    : await getAuthenticatedSession();
 
-  if (token) {
-    session = await getSessionFromStoreAsync(token);
-    if (session) {
-      role = normalizeRole(session.role);
-    }
-  } else {
-    const fallbackAuth = await getAuthenticatedSession();
-    if (fallbackAuth) {
-      session = fallbackAuth.session;
-      role = fallbackAuth.role;
-      token = fallbackAuth.token;
-    }
-  }
-
-  if (!session) {
+  if (!resolved) {
     return {
       ok: false,
       response: problemResponse({
@@ -65,6 +52,8 @@ export async function requireApiSession(
       }),
     };
   }
+
+  const { session, role, token } = resolved;
 
   if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)) {
     const ipAddress =

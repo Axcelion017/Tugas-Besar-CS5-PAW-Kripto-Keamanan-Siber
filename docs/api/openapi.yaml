@@ -1,19 +1,19 @@
 openapi: 3.1.0
 info:
   title: JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR
-  version: 0.3.6
+  version: 0.3.7
   summary: >-
-    Kontrak lengkap REST API v1 (33 Route Handlers) pada JagaMedis HIS mencakup Autentikasi Sesi,
-    Master Faskes & Dokter, Layanan Cuaca, Kunjungan & Triase, Rekam Medis Zero-Knowledge AEAD+HKDF,
-    Lampiran Citra Biner, Sync Outbox PWA, Profil Pasien & Keluarga, Consent & Break-Glass IGD,
-    Rujukan Lintas Faskes PostgreSQL, Verifikasi e-KYC/e-KYD, Audit SIEM, Tiket Kendala, dan OpenAPI JSON.
+    Kontrak lengkap REST API v1 (35 Route Handlers) pada JagaMedis HIS mencakup Autentikasi Sesi Terpadu Better Auth,
+    Master Faskes & Dokter, Item Kepemilikan, Pengguna Admin DTO Minimal, Layanan Cuaca, Kunjungan & Triase,
+    Rekam Medis Zero-Knowledge AEAD+HKDF, Lampiran Citra Biner, Sync Outbox PWA, Profil Pasien & Keluarga,
+    Consent & Break-Glass IGD, Rujukan Lintas Faskes PostgreSQL, Verifikasi e-KYC/e-KYD, Audit SIEM, Tiket Kendala, dan OpenAPI JSON.
   description: >-
-    Spesifikasi OpenAPI 3.1.0 untuk seluruh 33 Route Handlers aktual di bawah `/api/v1/*` pada JagaMedis
-    (Next.js 16 App Router, Cache Components, Prisma 7 PostgreSQL 18 model, Zod v4, W3C Web Crypto).
+    Spesifikasi OpenAPI 3.1.0 untuk seluruh 35 Route Handlers aktual di bawah `/api/v1/*` pada JagaMedis
+    (Next.js 16 App Router, Cache Components, Prisma 7 PostgreSQL 20 model, Better Auth 1.7.30, Zod v4, W3C Web Crypto).
     Seluruh respons galat mengikuti RFC 9457 (`application/problem+json`).
     Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /faskes/{id}/doctors`, `GET /cuaca`,
     `GET /openapi.json`) dapat diakses tanpa sesi, sedangkan operasi terproteksi memerlukan cookie
-    HTTP-Only `resilio_session_token` yang diverifikasi terhadap tabel PostgreSQL `sessions`.
+    HTTP-Only `better-auth.session_token` bertanda tangan HMAC (TTL 4 jam) yang diverifikasi terhadap tabel PostgreSQL `sessions`.
   license:
     name: MIT
     identifier: MIT
@@ -59,7 +59,7 @@ paths:
         - Auth
       summary: Periksa sesi autentikasi aktif
       description: >-
-        Memverifikasi cookie HTTP-Only `resilio_session_token` terhadap tabel PostgreSQL `sessions`
+        Memverifikasi cookie HTTP-Only `better-auth.session_token` terhadap tabel PostgreSQL `sessions`
         dan mengembalikan profil sesi aktif tanpa membocorkan kredensial sensitif.
       operationId: getAuthSession
       security:
@@ -123,7 +123,7 @@ paths:
       tags:
         - Auth
       summary: Cabut sesi aktif di PostgreSQL dan hapus cookie
-      description: Menandai sesi sebagai dicabut pada tabel `sessions` dan menghapus cookie `resilio_session_token`.
+      description: Mencabut sesi aktif Better Auth pada tabel `sessions` dan menghapus cookie `better-auth.session_token`.
       operationId: deleteAuthSession
       responses:
         "200":
@@ -1681,6 +1681,78 @@ paths:
         "500":
           $ref: "#/components/responses/InternalErrorProblem"
 
+  /items/{id}:
+    parameters:
+      - $ref: "#/components/parameters/FaskesIdPath"
+    get:
+      tags:
+        - Faskes
+      summary: Ambil detail item faskes sesuai cakupan kepemilikan (Better Auth DAL)
+      operationId: getOwnedItemById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Detail item faskes dalam cakupan kepemilikan pengguna.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+    patch:
+      tags:
+        - Faskes
+      summary: Perbarui item faskes dalam cakupan kepemilikan (Better Auth DAL)
+      operationId: patchOwnedItemById
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Item faskes berhasil diperbarui.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
+    delete:
+      tags:
+        - Faskes
+      summary: Hapus item faskes sesuai cakupan kepemilikan (anti-IDOR 404)
+      operationId: deleteOwnedItemById
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Item berhasil dihapus.
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "409":
+          $ref: "#/components/responses/ConflictProblem"
+
+  /pengguna:
+    get:
+      tags:
+        - Auth
+      summary: Ambil daftar pengguna DTO minimal { id, name, email, role } (khusus admin)
+      operationId: listPenggunaMinimal
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Daftar pengguna dengan DTO minimal berhasil diambil.
+        "401":
+          $ref: "#/components/responses/UnauthorizedProblem"
+        "403":
+          $ref: "#/components/responses/ForbiddenProblem"
+
   /openapi.json:
     get:
       tags:
@@ -1701,8 +1773,8 @@ components:
     sessionCookie:
       type: apiKey
       in: cookie
-      name: resilio_session_token
-      description: Cookie sesi HTTP-Only yang diterbitkan oleh `POST /api/auth/session` dan diverifikasi terhadap tabel `sessions`.
+      name: better-auth.session_token
+      description: Cookie sesi HTTP-Only bertanda tangan HMAC (TTL 4 jam) yang diterbitkan oleh Better Auth (`/api/auth/*` dan `POST /api/v1/auth/session`) dan diverifikasi terhadap tabel `sessions`.
 
   parameters:
     FaskesIdPath:

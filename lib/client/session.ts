@@ -1,6 +1,6 @@
 // Browser-only client session cache helpers (presentation layer — TB-2 untrusted).
-// Otoritas sesi mutlak tetap berada pada cookie HTTP-Only `resilio_session_token`
-// yang diverifikasi terhadap tabel PostgreSQL `sessions` di sisi server.
+// Otoritas sesi mutlak tetap berada pada cookie HTTP-Only `better-auth.session_token`
+// yang diverifikasi oleh Better Auth terhadap tabel PostgreSQL `sessions` di sisi server.
 
 import type { UserSession } from "@/lib/auth/types";
 
@@ -35,7 +35,7 @@ export type ServerSessionSyncResult =
   | { status: "offline" };
 
 /**
- * Memverifikasi dan memulihkan sesi klien dari cookie HTTP-Only `resilio_session_token`
+ * Memverifikasi dan memulihkan sesi klien dari cookie HTTP-Only `better-auth.session_token`
  * melalui endpoint REST API v1 `/api/v1/auth/session`.
  */
 export async function syncSessionFromServer(): Promise<ServerSessionSyncResult> {

@@ -21,9 +21,9 @@ export function getOpenApiV1Spec() {
     openapi: "3.1.0",
     info: {
       title: "JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR",
-      version: "0.3.6",
+      version: "0.3.7",
       summary:
-        "Spesifikasi OpenAPI 3.1.0 lengkap untuk 33 Route Handlers REST API v1 JagaMedis berstandar RFC 9457 (Problem Details), 4-Role RBAC, dan Kriptografi AEAD+HKDF+Web Crypto HMAC.",
+        "Spesifikasi OpenAPI 3.1.0 lengkap untuk 35 Route Handlers REST API v1 JagaMedis berstandar RFC 9457 (Problem Details), Better Auth terpadu (better-auth.session_token), 4-Role RBAC + Anti-IDOR kepemilikan, dan Kriptografi AEAD+HKDF+Web Crypto HMAC.",
       license: { name: "MIT", identifier: "MIT" },
     },
     servers: [
@@ -508,6 +508,39 @@ export function getOpenApiV1Spec() {
           responses: { "204": { description: "Tiket dihapus." }, "400": err400, "401": err401, "403": err403, "404": err404, "409": err409, "500": err500 },
         },
       },
+      "/items/{id}": {
+        parameters: idParam,
+        get: {
+          tags: ["Faskes"],
+          operationId: "getOwnedItemById",
+          summary: "Ambil detail item faskes sesuai cakupan kepemilikan (Better Auth DAL)",
+          security: authSec,
+          responses: { "200": { description: "Detail item faskes." }, "400": err400, "401": err401, "404": err404, "500": err500 },
+        },
+        patch: {
+          tags: ["Faskes"],
+          operationId: "patchOwnedItemById",
+          summary: "Perbarui item faskes dalam cakupan kepemilikan",
+          security: authSec,
+          responses: { "200": { description: "Item diperbarui." }, "400": err400, "401": err401, "404": err404, "422": err422, "500": err500 },
+        },
+        delete: {
+          tags: ["Faskes"],
+          operationId: "deleteOwnedItemById",
+          summary: "Hapus item faskes dalam cakupan kepemilikan (404 untuk item milik pengguna lain)",
+          security: authSec,
+          responses: { "204": { description: "Item dihapus." }, "400": err400, "401": err401, "404": err404, "409": err409, "500": err500 },
+        },
+      },
+      "/pengguna": {
+        get: {
+          tags: ["Auth"],
+          operationId: "listPenggunaMinimal",
+          summary: "Daftar pengguna DTO minimal { id, name, email, role } (khusus admin)",
+          security: authSec,
+          responses: { "200": { description: "Daftar pengguna DTO minimal." }, "401": err401, "403": err403 },
+        },
+      },
       "/openapi.json": {
         get: {
           tags: ["Meta"],
@@ -522,9 +555,9 @@ export function getOpenApiV1Spec() {
         sessionCookie: {
           type: "apiKey",
           in: "cookie",
-          name: "resilio_session_token",
+          name: "better-auth.session_token",
           description:
-            "Cookie sesi HTTP-Only yang diterbitkan oleh POST /api/v1/auth/session dan diverifikasi terhadap tabel PostgreSQL sessions.",
+            "Cookie sesi HTTP-Only bertanda tangan HMAC (TTL 4 jam) yang diterbitkan oleh Better Auth (/api/auth/* & POST /api/v1/auth/session) dan diverifikasi terhadap tabel PostgreSQL sessions.",
         },
       },
       parameters: {

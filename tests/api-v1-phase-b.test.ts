@@ -16,6 +16,7 @@ import { encryptMedicalRecordPayload } from "@/features/medical-records/crypto-s
 const mockPrisma = vi.hoisted(() => ({
   user: {
     findFirst: vi.fn(),
+    findUnique: vi.fn(),
     update: vi.fn(),
   },
   faskes: {
@@ -76,16 +77,37 @@ const mockPrisma = vi.hoisted(() => ({
 }));
 
 const mockGetSession = vi.hoisted(() => vi.fn());
-const mockRegisterSession = vi.hoisted(() => vi.fn());
-const mockRevokeSession = vi.hoisted(() => vi.fn());
+const mockSignInEmail = vi.hoisted(() => vi.fn());
+const mockSignOut = vi.hoisted(() => vi.fn());
 const mockAudit = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db/prisma", () => ({ prisma: mockPrisma }));
-vi.mock("@/lib/auth/sessionStore", () => ({
-  getSessionFromStoreAsync: mockGetSession,
-  registerSessionAsync: mockRegisterSession,
-  revokeSessionAsync: mockRevokeSession,
+vi.mock("@/lib/auth", () => ({
+  auth: {
+    api: {
+      signInEmail: mockSignInEmail,
+      signOut: mockSignOut,
+      getSession: vi.fn().mockResolvedValue(null),
+    },
+  },
 }));
+vi.mock("@/lib/auth/better-auth-session", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/better-auth-session")>();
+  return {
+    ...actual,
+    resolveBetterAuthSession: async () => {
+      const s = await mockGetSession();
+      if (!s) return null;
+      const role =
+        s.role === "doctor" || s.role === "nakes"
+          ? "nakes"
+          : s.role === "patient" || s.role === "pasien"
+          ? "pasien"
+          : s.role;
+      return { session: s, role, token: "tok-phase-b", email: "user@jagamedis.test" };
+    },
+  };
+});
 vi.mock("@/features/auth/guard", () => ({
   getAuthenticatedSession: vi.fn().mockResolvedValue(null),
   recordSecurityAuditBestEffort: mockAudit,
@@ -131,7 +153,7 @@ function makeReq(
 ): NextRequest {
   const headers = new Headers();
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
-  if (options.token) headers.set("cookie", `resilio_session_token=${options.token}`);
+  if (options.token) headers.set("cookie", `better-auth.session_token=${options.token}`);
   if (options.ip) headers.set("x-forwarded-for", options.ip);
   return new NextRequest(`http://localhost:3000${path}`, {
     method: options.method ?? "GET",
@@ -155,8 +177,9 @@ describe("REST API v1 Phase B (B-01 s.d. B-10) — RFC 9457, RBAC & Anti-BOLA", 
     expect(unauth.headers.get("Content-Type")).toBe(PROBLEM_CONTENT_TYPE);
 
     const passwordHash = await bcrypt.hash("patient123", 10);
-    mockPrisma.user.findFirst.mockResolvedValue({
+    const budiUserRow = {
       id: "P-101",
+      name: "Budi Santoso",
       username: "budi",
       email: "budi@example.test",
       passwordHash,
@@ -172,7 +195,24 @@ describe("REST API v1 Phase B (B-01 s.d. B-10) — RFC 9457, RBAC & Anti-BOLA", 
       },
       doctor: null,
       staffMember: null,
+    };
+    mockPrisma.user.findFirst.mockResolvedValue(budiUserRow);
+    mockPrisma.user.findUnique.mockResolvedValue(budiUserRow);
+    mockSignInEmail.mockImplementation(async ({ body }: { body: { password: string } }) => {
+      if (body.password === "patient123") {
+        return new Response(JSON.stringify({ token: "tok-budi-signed" }), {
+          status: 200,
+          headers: { "set-cookie": "better-auth.session_token=tok-budi-signed.sig; HttpOnly; Path=/" },
+        });
+      }
+      return new Response(JSON.stringify({ message: "Invalid credentials" }), { status: 401 });
     });
+    mockSignOut.mockResolvedValue(
+      new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { "set-cookie": "better-auth.session_token=; Max-Age=0; Path=/" },
+      })
+    );
 
     const okLogin = await postSessionV1(
       makeReq("/api/v1/auth/session", {
@@ -182,7 +222,8 @@ describe("REST API v1 Phase B (B-01 s.d. B-10) — RFC 9457, RBAC & Anti-BOLA", 
       })
     );
     expect(okLogin.status).toBe(200);
-    expect(mockRegisterSession).toHaveBeenCalledTimes(1);
+    expect(mockSignInEmail).toHaveBeenCalledTimes(1);
+    expect(okLogin.headers.get("set-cookie")).toContain("better-auth.session_token=");
 
     // 10 kegagalan lalu percobaan ke-11 -> 429 RFC 9457 + Retry-After
     for (let i = 0; i < 10; i++) {
@@ -209,7 +250,7 @@ describe("REST API v1 Phase B (B-01 s.d. B-10) — RFC 9457, RBAC & Anti-BOLA", 
       makeReq("/api/v1/auth/session", { method: "DELETE", token: "tok-budi" })
     );
     expect(logoutRes.status).toBe(200);
-    expect(mockRevokeSession).toHaveBeenCalledWith("tok-budi");
+    expect(mockSignOut).toHaveBeenCalledTimes(1);
   });
 
   it("B-02: GET/PATCH /api/v1/patients/me membatasi hanya peran pasien & memvalidasi skema Zod", async () => {

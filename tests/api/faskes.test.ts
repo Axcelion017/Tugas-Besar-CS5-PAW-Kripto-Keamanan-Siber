@@ -12,13 +12,15 @@ vi.mock("next/cache", () => ({
 
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
-import { SERVER_ACTIVE_SESSIONS } from "@/lib/auth/sessionStore";
+import { signInTestUserCookie } from "../helpers/better-auth-test-cookie";
 import { GET, POST } from "@/app/api/v1/faskes/route";
 
 const ADMIN_USER_ID = "ADM-TEST-MOD09";
-const ADMIN_SESSION_TOKEN = "test_admin_token_modul09_faskes_list_001";
+const ADMIN_EMAIL = "admin.mod09@jagamedis.test";
+const ADMIN_PASSWORD = "AdminMod09Password!";
 const SEED_FASKES_ID = "FAS-TEST01";
 const SEED_KODE_FASKES = "RS-TEST-MOD09-001";
+let adminCookie = "";
 
 function assertTestDatabase() {
   if (!process.env.DATABASE_URL?.includes("produk_test")) {
@@ -30,7 +32,6 @@ function assertTestDatabase() {
 
 async function resetProdukTestFaskes() {
   assertTestDatabase();
-  SERVER_ACTIVE_SESSIONS.clear();
 
   await prisma.medicalImage.deleteMany();
   await prisma.medicalRecord.deleteMany();
@@ -48,37 +49,23 @@ async function resetProdukTestFaskes() {
   await prisma.kycSubmission.deleteMany();
   await prisma.kydSubmission.deleteMany();
   await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
   await prisma.user.deleteMany();
   await prisma.faskes.deleteMany();
 
   await prisma.user.create({
     data: {
       id: ADMIN_USER_ID,
+      name: "Admin Uji Modul 9",
       username: "admin_uji_mod09",
-      email: "admin.mod09@jagamedis.test",
-      passwordHash: "$2b$10$syntheticHashForModul09TestingOnly00000000000000000000",
+      email: ADMIN_EMAIL,
+      emailVerified: true,
       role: UserRole.admin,
       status: AccountStatus.VERIFIED,
     },
   });
 
-  await prisma.session.create({
-    data: {
-      token: ADMIN_SESSION_TOKEN,
-      userId: ADMIN_USER_ID,
-      role: UserRole.admin,
-      payload: {
-        id: ADMIN_USER_ID,
-        name: "Admin Uji Modul 9",
-        username: "admin_uji_mod09",
-        role: "admin",
-        status: "VERIFIED",
-        allergies: [],
-      },
-      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
-      isRevoked: false,
-    },
-  });
+  adminCookie = await signInTestUserCookie(ADMIN_USER_ID, ADMIN_EMAIL, ADMIN_PASSWORD);
 
   await prisma.faskes.create({
     data: {
@@ -101,7 +88,7 @@ function makeAdminPostRequest(body: string) {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      cookie: `resilio_session_token=${ADMIN_SESSION_TOKEN}`,
+      cookie: adminCookie,
     },
     body,
   });

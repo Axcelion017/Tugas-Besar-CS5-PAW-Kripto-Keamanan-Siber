@@ -6,17 +6,19 @@ import {
   prismaErrorToProblem,
   problemResponse,
 } from "@/lib/api/problem";
+import { applySetCookieHeaders } from "@/lib/auth/better-auth-session";
 import { LoginSchema } from "@/lib/validations/auth";
 import {
   authenticateAndCreateSession,
-  inspectSessionToken,
-  revokeSessionToken,
+  inspectSessionFromRequest,
+  revokeSessionFromRequest,
 } from "@/lib/api/services/session-service";
 
 /**
  * POST /api/v1/auth/session
- * Autentikasi kredensial Bcrypt dengan anti-enumeration (CWE-204), rate limiting (429 + Retry-After),
- * cookie sesi HTTP-Only persisten PostgreSQL, dan respons galat standar RFC 9457.
+ * Autentikasi kredensial Bcrypt terpadu Better Auth dengan anti-enumeration (CWE-204),
+ * rate limiting (429 + Retry-After), cookie HTTP-Only `better-auth.session_token`,
+ * dan respons galat standar RFC 9457.
  */
 export async function POST(request: NextRequest) {
   const instance = request.nextUrl.pathname;
@@ -52,16 +54,7 @@ export async function POST(request: NextRequest) {
       200
     );
 
-    response.cookies.set({
-      name: "resilio_session_token",
-      value: result.sessionToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: result.maxAge,
-      path: "/",
-    });
-
+    applySetCookieHeaders(response.headers, result.setCookies);
     return response;
   } catch (error) {
     return prismaErrorToProblem(error, instance, "Sesi Autentikasi");
@@ -70,29 +63,18 @@ export async function POST(request: NextRequest) {
 
 /**
  * GET /api/v1/auth/session
- * Memverifikasi cookie sesi aktif terhadap tabel `sessions` PostgreSQL.
+ * Memverifikasi cookie sesi aktif Better Auth terhadap tabel `sessions` PostgreSQL.
  */
 export async function GET(request: NextRequest) {
   const instance = request.nextUrl.pathname;
-  const token = request.cookies.get("resilio_session_token")?.value;
+  const info = await inspectSessionFromRequest(request);
 
-  if (!token) {
-    return problemResponse({
-      slug: "unauthorized",
-      title: "Unauthorized",
-      status: 401,
-      detail: "Tidak ada cookie sesi aktif. Silakan masuk terlebih dahulu.",
-      instance,
-    });
-  }
-
-  const info = await inspectSessionToken(token);
   if (!info) {
     return problemResponse({
       slug: "unauthorized",
       title: "Unauthorized",
       status: 401,
-      detail: "Token sesi tidak valid atau telah kedaluwarsa.",
+      detail: "Token sesi tidak ditemukan, tidak valid, atau telah kedaluwarsa.",
       instance,
     });
   }
@@ -102,18 +84,18 @@ export async function GET(request: NextRequest) {
 
 /**
  * DELETE /api/v1/auth/session
- * Mencabut sesi aktif di PostgreSQL (`isRevoked = true`) dan menghapus cookie sesi HTTP-Only.
+ * Mencabut sesi aktif Better Auth di PostgreSQL dan membersihkan cookie sesi HTTP-Only.
  */
 export async function DELETE(request: NextRequest) {
-  const token = request.cookies.get("resilio_session_token")?.value;
-  await revokeSessionToken(token);
+  const setCookies = await revokeSessionFromRequest(request);
 
   const response = jsonOk({
     loggedOut: true,
     message: "Sesi berhasil dicabut dan dibersihkan.",
   });
 
-  response.cookies.delete("resilio_session_token");
+  applySetCookieHeaders(response.headers, setCookies);
+  response.cookies.delete("better-auth.session_token");
   response.cookies.delete("resilio_user_role");
   return response;
 }

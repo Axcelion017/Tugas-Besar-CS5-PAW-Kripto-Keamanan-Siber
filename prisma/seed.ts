@@ -24,8 +24,28 @@ import {
 async function main() {
   console.log("🚀 Memulai proses database seeding idempoten JagaMedis...");
 
-  // 1. SEED PENGGUNA INDUK (USERS)
-  console.log("-> Seeding Users...");
+  // 1. SEED PENGGUNA INDUK (USERS) & KREDENSIAL BETTER AUTH (ACCOUNTS)
+  console.log("-> Seeding Users & Better Auth Credential Accounts...");
+  async function upsertCredentialAccount(userId: string, passwordHash: string) {
+    const accountRowId = `acc-cred-${userId}`;
+    await prisma.account.upsert({
+      where: { id: accountRowId },
+      update: {
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+      },
+      create: {
+        id: accountRowId,
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+      },
+    });
+  }
+
   for (const user of DEMO_USERS) {
     const role: UserRole =
       user.role === "doctor"
@@ -38,21 +58,26 @@ async function main() {
     await prisma.user.upsert({
       where: { id: user.id },
       update: {
+        name: user.name,
         username: user.username,
         email: user.email,
+        emailVerified: true,
         passwordHash: realHash,
         role,
         status: "VERIFIED",
       },
       create: {
         id: user.id,
+        name: user.name,
         username: user.username,
         email: user.email,
+        emailVerified: true,
         passwordHash: realHash,
         role,
         status: "VERIFIED",
       },
     });
+    await upsertCredentialAccount(user.id, realHash);
   }
 
   // Akun tambahan untuk dokter lain (DOC-02, DOC-03, DOC-04)
@@ -63,21 +88,26 @@ async function main() {
     await prisma.user.upsert({
       where: { id: doc.id },
       update: {
+        name: doc.name,
         username,
         email: `${username}@resilio.id`,
+        emailVerified: true,
         passwordHash: defaultDocHash,
         role: UserRole.nakes,
         status: "VERIFIED",
       },
       create: {
         id: doc.id,
+        name: doc.name,
         username,
         email: `${username}@resilio.id`,
+        emailVerified: true,
         passwordHash: defaultDocHash,
         role: UserRole.nakes,
         status: "VERIFIED",
       },
     });
+    await upsertCredentialAccount(doc.id, defaultDocHash);
   }
 
   // Akun tambahan untuk pasien lain (P-102, P-103)
@@ -88,21 +118,26 @@ async function main() {
     await prisma.user.upsert({
       where: { id: p.id },
       update: {
+        name: p.name,
         username,
         email: `${username}@patient.resilio.id`,
+        emailVerified: true,
         passwordHash: defaultPatientHash,
         role: UserRole.pasien,
         status: "VERIFIED",
       },
       create: {
         id: p.id,
+        name: p.name,
         username,
         email: `${username}@patient.resilio.id`,
+        emailVerified: true,
         passwordHash: defaultPatientHash,
         role: UserRole.pasien,
         status: "VERIFIED",
       },
     });
+    await upsertCredentialAccount(p.id, defaultPatientHash);
   }
 
   // 2. SEED FASILITAS PELAYANAN KESEHATAN (FASKES)

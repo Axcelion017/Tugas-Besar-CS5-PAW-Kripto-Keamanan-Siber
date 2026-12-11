@@ -89,7 +89,7 @@ sequenceDiagram
     participant DB as PostgreSQL (sessions, access_grants, active_encounters)
     participant S as SIEM (security_audit_logs)
 
-    C->>P: Permintaan Rute Terproteksi + Cookie resilio_session_token
+    C->>P: Permintaan Rute Terproteksi + Cookie better-auth.session_token
     alt Cookie Kosong pada Rute Halaman
         P-->>C: 307 Redirect ke /login
     else Cookie Ada atau Akses Langsung /api/v1/*
@@ -156,7 +156,7 @@ flowchart LR
 ### Standar Acuan & Regulasi Pilar 3
 | Standar / Regulasi | Klausul / Prinsip yang Diacu | Implementasi di JagaMedis |
 | :--- | :--- | :--- |
-| **RFC 9457** | *Problem Details for HTTP APIs* (`application/problem+json`) | `lib/api/problem.ts` pada seluruh 33 Route Handlers `/api/v1/*` |
+| **RFC 9457** | *Problem Details for HTTP APIs* (`application/problem+json`) | `lib/api/problem.ts` pada seluruh 35 Route Handlers `/api/v1/*` |
 | **RFC 9110 & OpenAPI 3.1.0** | Semantik kode status HTTP & kontrak API mesin-terbaca | `GET /api/v1/openapi.json`, `docs/api/openapi.yaml`, `docs/PAW/rest_api_v1.md` |
 | **OWASP ASVS v4.0 (V5 Validation)** | Validasi input sisi server *allow-list* yang tidak dapat dilewati dari klien | `lib/validations/*`, `lib/validations/api/*`, `tests/validations.test.ts` (19/19 lulus) |
 | **NISTIR 7804** | Pencegahan kesalahan input klinis & peringatan kontraindikasi alergi | Validasi rentang tanda vital, Sticky Patient Banner, & deteksi alergi resep (`UR-T10`) |
@@ -167,7 +167,7 @@ flowchart LR
 
 ### Penjelasan Lengkap
 Pada framework full-stack seperti Next.js App Router, risiko besar yang sering muncul adalah tercampurnya kode akses database, store sesi, atau data fixture sensitif ke dalam bundel JavaScript yang dikirim ke peramban klien. JagaMedis menegakkan **Arsitektur 3-Lapisan Modul** secara *compile-time*:
-1. **Lapisan Server-Only (`import "server-only"`, `"use server"`, `app/api/**`)**: Meliputi koneksi database (`lib/db/prisma.ts`, membungkus `lib/db/prisma-client.ts` khusus CLI `tsx prisma/seed.ts`), manajemen sesi (`lib/auth/sessionStore.ts`), pembatas laju (`lib/auth/rateLimit.ts`), layanan bisnis API (`lib/api/services/*`), guard otorisasi (`features/auth/guard.ts`, `lib/api/auth.ts`), dan kueri Server Components (`features/*/queries.ts`). Apabila sebuah komponen `"use client"` secara tidak sengaja mengimpor modul ini, bundler Turbopack langsung menggagalkan kompilasi.
+1. **Lapisan Server-Only (`import "server-only"`, `"use server"`, `app/api/**`)**: Meliputi koneksi database (`lib/db/prisma.ts`, membungkus `lib/db/prisma-client.ts` khusus CLI `tsx prisma/seed.ts`), autentikasi & manajemen sesi Better Auth terpadu (`lib/auth.ts`, `lib/dal.ts`, `lib/auth/better-auth-session.ts`), pembatas laju (`lib/auth/rateLimit.ts`), layanan bisnis API (`lib/api/services/*`), guard otorisasi (`features/auth/guard.ts`, `lib/api/auth.ts`), dan kueri Server Components (`features/*/queries.ts`). Apabila sebuah komponen `"use client"` secara tidak sengaja mengimpor modul ini, bundler Turbopack langsung menggagalkan kompilasi.
 2. **Lapisan Client-Only (`"use client"`, `lib/client/`, `lib/storage/`)**: Hanya berisi cache tampilan sesi non-rahasia (`lib/client/session.ts`), penyimpanan offline IndexedDB (`lib/storage/indexedDb.ts`), dan komponen antarmuka (`components/`). Zero password/fixture demo di bundel browser — *Quick Demo* berjalan melalui `demoLoginByRoleServerAction` yang dikunci `NEXT_PUBLIC_ENABLE_DEMO_LOGIN`, sedangkan data akun sintetis seed terisolasi di `prisma/fixtures/demo-users.ts`.
 3. **Lapisan Isomorphic Shared**: Kontrak tipe (`lib/auth/types.ts`), kriptografi Web Crypto (`lib/crypto/*`), dan skema Zod v4 (`lib/validations/*`) yang aman dijalankan di browser maupun server.
 4. **Higiene Modularitas**: Seluruh **42 berkas** di `features/` dijaga $\le 350$ baris (maksimum 341 baris) agar mudah diaudit keamanannya.
@@ -191,7 +191,7 @@ flowchart TD
     subgraph SERVER["Lapisan Server-Only (Trusted Backend — TB-3)"]
         SV1["Route Handlers app/api/v1/* & Server Actions features/*"]
         SV2["Guard & Services: import 'server-only' (guard.ts, lib/api/services/*)"]
-        SV3["lib/db/prisma.ts & lib/auth/{sessionStore,rateLimit}.ts"]
+        SV3["lib/db/prisma.ts, lib/auth.ts, lib/dal.ts & lib/auth/{better-auth-session,rateLimit}.ts"]
         SV4["prisma/fixtures/demo-users.ts (Khusus CLI Seed)"]
     end
 
@@ -280,7 +280,7 @@ flowchart TD
 ### Standar Acuan & Regulasi Pilar 6
 | Standar / Regulasi | Klausul / Prinsip yang Diacu | Implementasi di JagaMedis |
 | :--- | :--- | :--- |
-| **OWASP ASVS v4.0 (V2 & V3)** | Autentikasi kuat, anti-automasi, dan manajemen sesi sisi server | `lib/api/services/session-service.ts`, `lib/auth/sessionStore.ts` |
+| **OWASP ASVS v4.0 (V2 & V3)** | Autentikasi kuat, anti-automasi, dan manajemen sesi sisi server | `lib/auth.ts`, `lib/auth/better-auth-session.ts`, `lib/api/services/session-service.ts` |
 | **OWASP Top 10:2025 (A07)** | Pencegahan *Authentication Failures* | Rate limiter `429`, Bcrypt 100%, sesi stateful revocable |
 | **OWASP Password Storage Cheat Sheet** | Slow adaptive hashing ber-salt unik (larangan plaintext/MD5/SHA) | `bcryptjs` cost 10 (`$2b$10$`) terverifikasi di `security/access-tests.md` |
 | **CWE-204 & OWASP ASVS V2.2.2** | Pesan galat dan waktu respons seragam anti-enumerasi akun | `DUMMY_BCRYPT_HASH` + `UNIFORM_LOGIN_ERROR` di `lib/auth/rateLimit.ts` |
@@ -383,7 +383,7 @@ flowchart LR
 | **3** | *Fail-Closed*, Zod v4 & RFC 9457 | `lib/api/problem.ts`, `lib/validations/*`, `lib/validations/api/*` | `tests/validations.test.ts` (**19/19**), `tests/v035-rest-api-v1.test.ts` (**19/19**) | Pengujian kontrak otomatis via CI (`P-13`) |
 | **4** | Isolasi Client vs Server (3-Tier) | `import "server-only"`, `lib/client/session.ts`, `prisma/fixtures/demo-users.ts` | `npx tsc --noEmit`, `tests/phase4-ui-a11y-devops.test.ts` (**5/5**) | Hapus `encryptionKeyHex` dari `UserSession` / `localStorage` |
 | **5** | Immutability & Retensi Medikolegal | `prisma/schema.prisma`, `app/api/v1/medical-records/[id]/*`, `addendum-actions.ts` | `tests/transaction.test.ts`, `tests/api-v1-phase-b.test.ts` (`405`) | Interoperabilitas HL7 FHIR R4 / SATUSEHAT (`P-11`) |
-| **6** | Autentikasi Berlapis & Anti-Enumerasi | `lib/auth/{rateLimit,sessionStore}.ts`, `lib/api/services/session-service.ts`, `next.config.ts` | `tests/v034-auth-hardening-ux.test.ts`, `tests/api-v1-phase-b.test.ts` (`429`) | Token 256-bit SHA-256 hash, *Fail-Closed* session store, Redis/Nginx rate limit, CSP Nonce, MFA (`P-08b`) |
+| **6** | Autentikasi Berlapis & Anti-Enumerasi | `lib/auth.ts`, `lib/auth/{better-auth-session,rateLimit}.ts`, `lib/api/services/session-service.ts`, `next.config.ts` | `tests/v034-auth-hardening-ux.test.ts`, `tests/api-v1-phase-b.test.ts` (`429`), `tests/api/akses-item.test.ts` | Redis/Nginx rate limit, CSP Nonce, MFA TOTP/Email OTP (`P-08b` via plugin Better Auth) |
 | **7** | Kill-Switch, Offline PWA & SIEM | `public/sw.js`, `lib/storage/indexedDb.ts`, `outbox-sync-service.ts`, `/api/v1/audit-logs` | `tests/phase2-end-to-end.test.ts`, `tests/phase3-architecture-pwa.test.ts` | Hash-chain `security_audit_logs`, auto-wipe IndexedDB + idle timeout, SIEM eksternal *out-of-band* (`SIEM-OPT`) |
 | **8** | Hardening VM, Container & Supply Chain | `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `scripts/harden-os.sh`, `security/*` | `./scripts/verify-hardening.sh` (**5/5 pilar PASS**) | TLS 1.3 HTTPS + HSTS di reverse proxy (`VPS-01`), GitHub Actions DevSecOps CI (`P-13`) |
 

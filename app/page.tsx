@@ -9,23 +9,30 @@ import { demoLoginByRoleServerAction } from "@/lib/actions/auth";
 import { BrandLogo } from "@/components/shared/BrandLogo";
 import { TombolKeluar } from "@/components/TombolKeluar";
 
-interface BetterAuthUserSummary {
-  email: string;
-  role?: string | null;
+interface UnifiedSessionSummary {
+  name: string;
+  role: string;
+  targetRole: string;
 }
 
 export default function HomePage() {
   const router = useRouter();
   const showQuickDemo = isDemoLoginEnabled();
-  const [authUser, setAuthUser] = useState<BetterAuthUserSummary | null>(null);
+  const [authUser, setAuthUser] = useState<UnifiedSessionSummary | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/get-session")
+    fetch("/api/v1/auth/session", { credentials: "include", cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (active && data?.user?.email) {
-          setAuthUser({ email: data.user.email, role: data.user.role ?? "PENGGUNA" });
+      .then((body) => {
+        const info = body?.data;
+        if (active && info?.authenticated && info?.session) {
+          const targetRole = normalizeRole(info.session.role);
+          setAuthUser({
+            name: info.session.name || info.session.username,
+            role: info.role || targetRole,
+            targetRole,
+          });
         }
       })
       .catch(() => {});
@@ -61,35 +68,35 @@ export default function HomePage() {
             {authUser ? (
               <>
                 <span className="hidden sm:inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
-                  <span>{authUser.email}</span>
+                  <span>{authUser.name}</span>
                   <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700">
-                    {authUser.role || "PENGGUNA"}
+                    {authUser.role}
                   </span>
                 </span>
+                <Link
+                  href={`/${authUser.targetRole}`}
+                  className="px-3 sm:px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md transition whitespace-nowrap"
+                >
+                  Buka Dasbor →
+                </Link>
                 <TombolKeluar />
               </>
             ) : (
               <>
                 <Link
-                  href="/masuk"
-                  className="px-3 sm:px-4 py-2 text-slate-700 hover:text-slate-900 text-xs font-bold transition whitespace-nowrap"
-                >
-                  Masuk
-                </Link>
-                <Link
-                  href="/daftar"
+                  href="/register/pasien"
                   className="px-3 sm:px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition whitespace-nowrap"
                 >
                   Daftar
                 </Link>
+                <Link
+                  href="/login"
+                  className="px-3 sm:px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md transition whitespace-nowrap"
+                >
+                  Masuk →
+                </Link>
               </>
             )}
-            <Link
-              href="/login"
-              className="px-3 sm:px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md transition whitespace-nowrap"
-            >
-              Halaman Login →
-            </Link>
           </div>
         </div>
       </header>

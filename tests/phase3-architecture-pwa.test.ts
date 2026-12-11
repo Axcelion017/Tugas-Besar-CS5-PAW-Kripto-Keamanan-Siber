@@ -3,18 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { prisma } from "../lib/db/prisma";
-import { registerSessionAsync, revokeSessionAsync } from "../lib/auth/sessionStore";
+import {
+  signInTestUserCookie,
+  signOutTestCookie,
+} from "./helpers/better-auth-test-cookie";
 import { encryptMedicalRecordPayload } from "../features/medical-records/crypto-service";
 import { parsePrescriptionDetail } from "../features/medical-records/prescription-parser";
 
-let currentMockSessionToken: string | null = null;
+let currentMockCookie: string | null = null;
 
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(currentMockCookie ? { cookie: currentMockCookie } : {}),
   cookies: async () => ({
-    get: (name: string) =>
-      name === "resilio_session_token" && currentMockSessionToken
-        ? { value: currentMockSessionToken }
-        : undefined,
+    get: () => undefined,
     set: vi.fn(),
     delete: vi.fn(),
   }),
@@ -25,34 +26,40 @@ import { POST as outboxSyncPost } from "../app/api/sync/outbox/route";
 import { GET as attachmentsGet, POST as attachmentsPost } from "../app/api/attachments/route";
 
 describe("Fase 3 Quality Gates — Modularisasi features/, REST API, PWA/IndexedDB & Sinkronisasi Jadwal", () => {
-  const createdSessionTokens: string[] = [];
+  const createdSessionCookies: string[] = [];
 
   async function loginAs(
     role: "pasien" | "nakes" | "admin",
     overrides: Partial<{ id: string; name: string; username: string; faskesId: string }> = {}
   ) {
-    const defaults = {
-      pasien: { id: "P-101", name: "Budi Santoso", username: "budi" },
-      nakes: {
-        id: "DOC-01",
-        name: "dr. Andi Pratama, Sp.PD",
-        username: "dr_andi",
-        faskesId: "FAS-01",
-      },
-      admin: { id: "ADM-01", name: "Admin Regulator Kemenkes", username: "admin" },
+    const defaultCreds = {
+      pasien: { id: "P-101", email: "budi.santoso@gmail.com", password: "patient123" },
+      nakes: { id: "DOC-01", email: "dr.andi@resilio.id", password: "doctor123" },
+      admin: { id: "ADM-01", email: "admin.regulator@kemkes.go.id", password: "admin123" },
     }[role];
 
-    const token = `phase3-test-${role}-${crypto.randomUUID()}`;
-    await registerSessionAsync(token, { ...defaults, ...overrides, role, status: "VERIFIED" }, 3600);
-    createdSessionTokens.push(token);
-    currentMockSessionToken = token;
-    return token;
+    const targetId = overrides.id || defaultCreds.id;
+    let targetEmail = defaultCreds.email;
+    const targetPassword = defaultCreds.password;
+
+    if (overrides.id && overrides.id !== defaultCreds.id) {
+      const dbUser = await prisma.user.findUniqueOrThrow({
+        where: { id: overrides.id },
+        select: { email: true },
+      });
+      targetEmail = dbUser.email;
+    }
+
+    const cookiePair = await signInTestUserCookie(targetId, targetEmail, targetPassword);
+    createdSessionCookies.push(cookiePair);
+    currentMockCookie = cookiePair;
+    return cookiePair;
   }
 
   afterAll(async () => {
-    currentMockSessionToken = null;
-    for (const token of createdSessionTokens) {
-      await revokeSessionAsync(token).catch(() => {});
+    currentMockCookie = null;
+    for (const cookiePair of createdSessionCookies) {
+      await signOutTestCookie(cookiePair);
     }
   });
 
@@ -67,7 +74,7 @@ describe("Fase 3 Quality Gates — Modularisasi features/, REST API, PWA/Indexed
 
   test("2. POST /api/sync/outbox menolak tanpa sesi (401), menolak HMAC tamper (422), & menyimpan berkas offline valid ke PostgreSQL (201)", async () => {
     // 2a. Tanpa sesi -> 401
-    currentMockSessionToken = null;
+    currentMockCookie = null;
     const unauthReq = new NextRequest("http://localhost:3000/api/sync/outbox", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -163,7 +170,7 @@ describe("Fase 3 Quality Gates — Modularisasi features/, REST API, PWA/Indexed
   });
 
   test("3. REST /api/attachments menegakkan 401, 400, 404, 201, 200, dan Anti-BOLA 403 antar pasien", async () => {
-    currentMockSessionToken = null;
+    currentMockCookie = null;
     const unauth = await attachmentsGet(new NextRequest("http://localhost:3000/api/attachments?id=X"));
     expect(unauth.status).toBe(401);
 

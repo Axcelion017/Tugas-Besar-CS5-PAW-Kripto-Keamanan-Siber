@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  const daftarPengguna = await prisma.authUser.findMany({
+  const daftarPengguna = await prisma.user.findMany({
     select: {
       id: true,
       name: true,

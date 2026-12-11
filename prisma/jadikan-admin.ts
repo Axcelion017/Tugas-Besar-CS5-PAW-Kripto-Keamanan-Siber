@@ -1,10 +1,10 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { AccountStatus, PrismaClient, UserRole } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 
 async function main() {
-  const email = process.argv[2]?.trim();
+  const email = process.argv[2]?.trim().toLowerCase();
 
   if (!email) {
     console.error("Pemakaian: npx tsx prisma/jadikan-admin.ts <email>");
@@ -20,18 +20,22 @@ async function main() {
   const prisma = new PrismaClient({ adapter });
 
   try {
-    const user = await prisma.authUser.update({
+    const user = await prisma.user.update({
       where: { email },
-      data: { role: "ADMIN" },
+      data: {
+        role: UserRole.admin,
+        status: AccountStatus.VERIFIED,
+      },
       select: {
         id: true,
         name: true,
         email: true,
         role: true,
+        status: true,
       },
     });
 
-    console.log("Berhasil mengubah peran menjadi ADMIN:", user);
+    console.log("Berhasil mengubah peran menjadi admin (VERIFIED):", user);
   } catch (error) {
     console.error(`Gagal memperbarui peran untuk email "${email}":`, error);
     process.exitCode = 1;

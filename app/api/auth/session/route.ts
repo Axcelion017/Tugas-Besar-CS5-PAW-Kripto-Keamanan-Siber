@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applySetCookieHeaders } from "@/lib/auth/better-auth-session";
 import { LoginSchema } from "@/lib/validations/auth";
 import {
   authenticateAndCreateSession,
-  inspectSessionToken,
-  revokeSessionToken,
+  inspectSessionFromRequest,
+  revokeSessionFromRequest,
 } from "@/lib/api/services/session-service";
 
 /**
- * Alias kompatibilitas `/api/auth/session` (mendelegasikan penuh ke `session-service.ts`).
+ * Alias kompatibilitas `/api/auth/session` (mendelegasikan penuh ke `session-service.ts` Better Auth).
  * Endpoint kanonikal RFC 9457 tersedia di `/api/v1/auth/session`.
  */
 export async function POST(request: NextRequest) {
@@ -53,16 +54,7 @@ export async function POST(request: NextRequest) {
       targetRole: result.targetRole,
     });
 
-    response.cookies.set({
-      name: "resilio_session_token",
-      value: result.sessionToken,
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: result.maxAge,
-      path: "/",
-    });
-
+    applySetCookieHeaders(response.headers, result.setCookies);
     return response;
   } catch (err) {
     console.error("[API /api/auth/session POST] Error:", err);
@@ -74,16 +66,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get("resilio_session_token")?.value;
-
-  if (!token) {
-    return NextResponse.json(
-      { authenticated: false, message: "Tidak ada cookie sesi aktif." },
-      { status: 401 }
-    );
-  }
-
-  const info = await inspectSessionToken(token);
+  const info = await inspectSessionFromRequest(request);
   if (!info) {
     return NextResponse.json(
       {
@@ -98,15 +81,15 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const token = request.cookies.get("resilio_session_token")?.value;
-  await revokeSessionToken(token);
+  const setCookies = await revokeSessionFromRequest(request);
 
   const response = NextResponse.json({
     success: true,
     message: "Sesi berhasil dihapus.",
   });
 
-  response.cookies.delete("resilio_session_token");
+  applySetCookieHeaders(response.headers, setCookies);
+  response.cookies.delete("better-auth.session_token");
   response.cookies.delete("resilio_user_role");
   return response;
 }

@@ -2,35 +2,23 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-const BETTER_AUTH_PREFIXES = ["/dasbor", "/admin/pengguna"];
+const MODUL10_LOGIN_PREFIXES = ["/dasbor", "/admin/pengguna"];
 
 /**
- * Next.js 16 Network Boundary Guard (konvensi resmi `proxy.ts`, pengganti `middleware.ts`).
- * - Rute Modul 10 (`/dasbor/:path*`, `/admin/pengguna/:path*`): pengalihan optimistik ke `/masuk`
- *   menggunakan `getSessionCookie(request)` dari Better Auth (verifikasi penuh tetap di DAL).
- * - Rute HIS JagaMedis (`/beranda`, `/pasien`, `/staf`, `/nakes`, `/admin` lainnya): cek
- *   keberadaan cookie HTTP-Only `resilio_session_token`, dengan validasi penuh di `requireSession()`.
+ * Next.js 16 Network Boundary Guard terpadu (`proxy.ts`) berbasis Better Auth.
+ * Memeriksa keberadaan cookie sesi HTTP-Only `better-auth.session_token` via
+ * `getSessionCookie(request)` sebagai gerbang optimistik sebelum render.
+ * Validasi penuh tanda tangan, masa berlaku, peran (RBAC), dan kepemilikan tetap
+ * ditegakkan di sisi server melalui `requireSession()`, `requireApiSession()`, dan `lib/dal.ts`.
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const isBetterAuthRoute = BETTER_AUTH_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-
-  if (isBetterAuthRoute) {
-    if (!getSessionCookie(request)) {
-      const masukUrl = new URL("/masuk", request.url);
-      masukUrl.searchParams.set("from", pathname);
-      return NextResponse.redirect(masukUrl);
-    }
-    return NextResponse.next();
-  }
-
-  const sessionToken = request.cookies.get("resilio_session_token")?.value;
-
-  if (!sessionToken || sessionToken.trim().length < 16) {
-    const loginUrl = new URL("/login", request.url);
+  if (!getSessionCookie(request)) {
+    const useModul10Entry = MODUL10_LOGIN_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    );
+    const loginUrl = new URL(useModul10Entry ? "/masuk" : "/login", request.url);
     loginUrl.searchParams.set("from", pathname);
     return NextResponse.redirect(loginUrl);
   }
