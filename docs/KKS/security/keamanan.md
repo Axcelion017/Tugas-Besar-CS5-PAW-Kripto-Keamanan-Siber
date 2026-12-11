@@ -33,6 +33,18 @@ Sistem menerapkan prinsip *Least Privilege* (hak akses minimum yang memadai) dan
 
 > **Prinsip Zero-Knowledge Admin**: Administrator sistem dan staf TI pemerintah mengelola integritas operasional, verifikasi identitas, dan penahanan malware, namun **secara kriptografis mustahil membaca isi diagnosis atau resep pasien** karena enkripsi dan dekripsi berlangsung murni di peramban pengguna (*Client-Side Encryption*).
 
+### 1.1 Matriks Akses Better Auth (`resource:aksi` — Praktikum Modul 10)
+
+Untuk lapisan otorisasi berlapis berbasis `better-auth@1.7.30` ([`lib/otorisasi.ts`](../../../lib/otorisasi.ts), [`lib/dal.ts`](../../../lib/dal.ts), [`lib/layanan/item.ts`](../../../lib/layanan/item.ts)), izin ditegakkan dengan prinsip *deny-by-default* dan filter kepemilikan `pemilikId`:
+
+| Resource : Aksi (`IZIN`) | Endpoint / Pintu Masuk | Tamu (Tanpa Sesi) | `PENGGUNA` | `ADMIN` |
+| :--- | :--- | :---: | :---: | :---: |
+| **`item:buat`** | `buatItem` (`app/dasbor/actions.ts`) | Ditolak (`401` / error sesi) | Diizinkan (`pemilikId = p.id`) | Diizinkan (`pemilikId = p.id`) |
+| **`item:baca` / `item:ubah` / `item:hapus` (milik sendiri)** | `GET/PATCH/DELETE /api/v1/items/[id]`, `hapusItem`, `/dasbor` | Ditolak (`401` / redirect `/masuk`) | Diizinkan (hanya `pemilikId = p.id`) | Diizinkan (semua item) |
+| **`item:kelola-semua`** | `cakupanItem(p)` (`daftarItemMilik`, `hapusItemMilik`, `/api/v1/items/[id]`) | Ditolak (`401`) | Ditolak (`404` pada item milik orang lain) | Diizinkan (`where: {}`) |
+| **`pengguna:lihat`** | `GET /api/v1/pengguna` | Ditolak (`401`) | Ditolak (`403`) | Diizinkan (`200`, DTO minimal) |
+| **`pengguna:ubah-peran`** | CLI `prisma/jadikan-admin.ts` & matriks `IZIN` | Ditolak (`401`) | Ditolak (`403`) | Diizinkan |
+
 ---
 
 ## 2. Penyelarasan Terhadap OWASP Top 10 API Security (2023)

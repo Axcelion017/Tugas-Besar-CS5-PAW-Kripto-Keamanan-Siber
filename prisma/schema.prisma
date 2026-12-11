@@ -29,9 +29,9 @@ enum AccountStatus {
 }
 
 enum FaskesType {
-  RUMAH_SAKIT     @map("Rumah Sakit")
-  KLINIK_PRATAMA  @map("Klinik Pratama")
-  PUSKESMAS       @map("Puskesmas")
+  RUMAH_SAKIT @map("Rumah Sakit")
+  KLINIK_PRATAMA @map("Klinik Pratama")
+  PUSKESMAS @map("Puskesmas")
 }
 
 enum FaskesStatus {
@@ -46,7 +46,7 @@ enum Gender {
 
 enum FamilyRelation {
   Anak
-  Orang_Tua  @map("Orang Tua")
+  Orang_Tua @map("Orang Tua")
   Pasangan
   Wali
 }
@@ -130,6 +130,7 @@ enum ReferralStatus {
 // -----------------------------------------------------------------------------
 // 1. PENGGUNA SISTEM (USERS)
 // -----------------------------------------------------------------------------
+
 model User {
   id           String        @id @default(uuid()) @db.VarChar(36)
   username     String        @unique @db.VarChar(50)
@@ -155,6 +156,7 @@ model User {
 // -----------------------------------------------------------------------------
 // 2. FASILITAS PELAYANAN KESEHATAN (FASKES)
 // -----------------------------------------------------------------------------
+
 model Faskes {
   id               String       @id @db.VarChar(32)
   kodeFaskes       String       @unique @map("kode_faskes") @db.VarChar(50)
@@ -166,8 +168,10 @@ model Faskes {
   spesialisasiList String[]     @default([]) @map("spesialisasi_list")
   kategoriPenyakit String[]     @default([]) @map("kategori_penyakit")
   status           FaskesStatus @default(ACTIVE)
+  pemilikId        String?      @map("pemilik_id")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz
 
+  pemilik           AuthUser?       @relation(fields: [pemilikId], references: [id], onDelete: Cascade)
   doctors           Doctor[]
   staffMembers      StaffMember[]
   appointments      Appointment[]
@@ -176,27 +180,29 @@ model Faskes {
   outgoingReferrals Referral[]      @relation("SourceFaskesReferrals")
   incomingReferrals Referral[]      @relation("TargetFaskesReferrals")
 
+  @@index([pemilikId])
   @@map("faskes")
 }
 
 // -----------------------------------------------------------------------------
 // 3. PROFIL MEDIS PASIEN (PATIENTS)
 // -----------------------------------------------------------------------------
+
 model Patient {
-  id                       String        @id @db.VarChar(32)
-  userId                   String        @unique @map("user_id") @db.VarChar(36)
-  nik                      String        @unique @db.Char(16)
-  name                     String        @db.VarChar(120)
-  birthDate                DateTime      @map("birth_date") @db.Date
+  id                       String   @id @db.VarChar(32)
+  userId                   String   @unique @map("user_id") @db.VarChar(36)
+  nik                      String   @unique @db.Char(16)
+  name                     String   @db.VarChar(120)
+  birthDate                DateTime @map("birth_date") @db.Date
   gender                   Gender
-  bloodType                String        @map("blood_type") @db.VarChar(5)
-  mrn                      String        @unique @db.VarChar(30)
-  allergies                String[]      @default([])
-  emergencyContactName     String        @map("emergency_contact_name") @db.VarChar(120)
-  emergencyContactRelation String        @map("emergency_contact_relation") @db.VarChar(50)
-  emergencyContactPhone    String        @map("emergency_contact_phone") @db.VarChar(20)
-  encryptionKeyHex         String        @map("encryption_key_hex") @db.Char(64)
-  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  bloodType                String   @map("blood_type") @db.VarChar(5)
+  mrn                      String   @unique @db.VarChar(30)
+  allergies                String[] @default([])
+  emergencyContactName     String   @map("emergency_contact_name") @db.VarChar(120)
+  emergencyContactRelation String   @map("emergency_contact_relation") @db.VarChar(50)
+  emergencyContactPhone    String   @map("emergency_contact_phone") @db.VarChar(20)
+  encryptionKeyHex         String   @map("encryption_key_hex") @db.Char(64)
+  createdAt                DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   familyMembers    FamilyMember[]
@@ -212,6 +218,7 @@ model Patient {
 // -----------------------------------------------------------------------------
 // 4. ANGGOTA KELUARGA / PERWALIAN (FAMILY_MEMBERS)
 // -----------------------------------------------------------------------------
+
 model FamilyMember {
   id        String         @id @db.VarChar(32)
   patientId String         @map("patient_id") @db.VarChar(32)
@@ -229,6 +236,7 @@ model FamilyMember {
 // -----------------------------------------------------------------------------
 // 5. TENAGA MEDIS DOKTER DPJP (DOCTORS)
 // -----------------------------------------------------------------------------
+
 model Doctor {
   id            String   @id @db.VarChar(32)
   userId        String   @unique @map("user_id") @db.VarChar(36)
@@ -256,6 +264,7 @@ model Doctor {
 // -----------------------------------------------------------------------------
 // 6. STAF FASKES: TRIASE & ADMISI (STAFF_MEMBERS)
 // -----------------------------------------------------------------------------
+
 model StaffMember {
   id        String   @id @db.VarChar(32)
   userId    String   @unique @map("user_id") @db.VarChar(36)
@@ -275,6 +284,7 @@ model StaffMember {
 // -----------------------------------------------------------------------------
 // 7. PENDAFTARAN & ANTREAN KUNJUNGAN (APPOINTMENTS)
 // -----------------------------------------------------------------------------
+
 model Appointment {
   id            String            @id @db.VarChar(32)
   patientId     String            @map("patient_id") @db.VarChar(32)
@@ -307,6 +317,7 @@ model Appointment {
 // -----------------------------------------------------------------------------
 // 8. PENGKAJIAN TRIASE FISIK (TRIAGE_ASSESSMENTS)
 // -----------------------------------------------------------------------------
+
 model TriageAssessment {
   id              String      @id @db.VarChar(32)
   appointmentId   String      @unique @map("appointment_id") @db.VarChar(32)
@@ -332,6 +343,7 @@ model TriageAssessment {
 // -----------------------------------------------------------------------------
 // 9. REKAM MEDIS ELEKTRONIK TERENKRIPSI (MEDICAL_RECORDS)
 // -----------------------------------------------------------------------------
+
 model MedicalRecord {
   id               String   @id @db.VarChar(32)
   patientId        String   @map("patient_id") @db.VarChar(32)
@@ -368,6 +380,7 @@ model MedicalRecord {
 // -----------------------------------------------------------------------------
 // 10. LAMPIRAN CITRA MEDIS BINER TERENKRIPSI (MEDICAL_IMAGES)
 // -----------------------------------------------------------------------------
+
 model MedicalImage {
   id               String    @id @db.VarChar(32)
   medicalRecordId  String    @map("medical_record_id") @db.VarChar(32)
@@ -390,6 +403,7 @@ model MedicalImage {
 // -----------------------------------------------------------------------------
 // 11. PERSETUJUAN HAK AKSES PASIEN (ACCESS_GRANTS)
 // -----------------------------------------------------------------------------
+
 model AccessGrant {
   id           String          @id @db.VarChar(32)
   patientId    String          @map("patient_id") @db.VarChar(32)
@@ -412,6 +426,7 @@ model AccessGrant {
 // -----------------------------------------------------------------------------
 // 12. TIKET SESI ENCOUNTER AKTIF DPJP (ACTIVE_ENCOUNTERS)
 // -----------------------------------------------------------------------------
+
 model ActiveEncounter {
   id             String   @id @db.VarChar(32)
   appointmentId  String   @unique @map("appointment_id") @db.VarChar(32)
@@ -433,6 +448,7 @@ model ActiveEncounter {
 // -----------------------------------------------------------------------------
 // 13. JEJAK AUDIT FORENSIK SIEM (SECURITY_AUDIT_LOGS)
 // -----------------------------------------------------------------------------
+
 model SecurityAuditLog {
   id             String        @id @default(uuid()) @db.VarChar(36)
   actorId        String?       @map("actor_id") @db.VarChar(36)
@@ -456,6 +472,7 @@ model SecurityAuditLog {
 // -----------------------------------------------------------------------------
 // 14. VERIFIKASI IDENTITAS KEPENDUDUKAN (KYC_SUBMISSIONS)
 // -----------------------------------------------------------------------------
+
 model KycSubmission {
   id              String        @id @db.VarChar(32)
   userId          String        @map("user_id") @db.VarChar(36)
@@ -479,6 +496,7 @@ model KycSubmission {
 // -----------------------------------------------------------------------------
 // 15. VERIFIKASI LISENSI PRAKTIK DOKTER (KYD_SUBMISSIONS)
 // -----------------------------------------------------------------------------
+
 model KydSubmission {
   id              String        @id @db.VarChar(32)
   userId          String        @map("user_id") @db.VarChar(36)
@@ -503,6 +521,7 @@ model KydSubmission {
 // -----------------------------------------------------------------------------
 // 16. TIKET KENDALA DATA & SISTEM (TROUBLE_TICKETS)
 // -----------------------------------------------------------------------------
+
 model TroubleTicket {
   id           String         @id @db.VarChar(32)
   reporterId   String?        @map("reporter_id") @db.VarChar(36)
@@ -525,6 +544,7 @@ model TroubleTicket {
 // -----------------------------------------------------------------------------
 // 17. SESI AUTENTIKASI PERSISTEN SERVER (SESSIONS)
 // -----------------------------------------------------------------------------
+
 model Session {
   token     String   @id @db.VarChar(64)
   userId    String   @map("user_id") @db.VarChar(36)
@@ -544,6 +564,7 @@ model Session {
 // -----------------------------------------------------------------------------
 // 18. SURAT RUJUKAN DIGITAL LINTAS FASKES (REFERRALS)
 // -----------------------------------------------------------------------------
+
 model Referral {
   id                     String          @id @db.VarChar(36)
   patientId              String          @map("patient_id") @db.VarChar(32)
@@ -571,4 +592,69 @@ model Referral {
   @@index([targetFaskesId, status])
   @@index([sourceFaskesId, status])
   @@map("referrals")
+}
+
+model AuthUser {
+  id            String        @id
+  name          String
+  email         String
+  emailVerified Boolean       @default(false)
+  image         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  role          String?       @default("PENGGUNA")
+  authsessions  AuthSession[]
+  authaccounts  AuthAccount[]
+  faskes        Faskes[]
+
+  @@unique([email])
+  @@map("authUser")
+}
+
+model AuthSession {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  authuser  AuthUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("authSession")
+}
+
+model AuthAccount {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  authuser              AuthUser  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("authAccount")
+}
+
+model AuthVerification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("authVerification")
 }
