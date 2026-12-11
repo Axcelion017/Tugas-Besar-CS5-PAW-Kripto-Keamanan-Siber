@@ -176,3 +176,17 @@ Verifikasi statis dan unit/mocked offline dijalankan pasca-perombakan API Phase 
 | **V036-07** | Uji RBAC/Anti-BOLA 20 Skenario & 5 Pilar Hardening KKS | `./scripts/verify-hardening.sh` | **20/20 RBAC lulus** & **5/5 pilar PASS** | **LULUS (PASS)** |
 | **V036-08** | Uji Layanan Cuaca Eksternal & Route `/api/v1/cuaca` | `npx vitest run tests/api/cuaca.test.ts tests/eksternal/cuaca.test.ts` | **6/6 lulus** (`2` API + `4` eksternal) | **LULUS (PASS)** |
 | **V036-09** | Uji Integrasi PostgreSQL Penuh (`16` berkas), Redocly OpenAPI Lint, `npm run build`, & Lighthouse Accessibility | Dijalankan langsung oleh pengguna di lingkungan lokal ([PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md)) | Menunggu eksekusi lokal pengguna (tanpa data fiktif) | **SIAP UJI LOKAL** |
+
+---
+
+## 11. Matriks Verifikasi Modul 10 — Autentikasi Better Auth & Otorisasi Berlapis (11 Desember 2026)
+
+Pengujian dijalankan pada branch `praktikum/modul-10` terhadap server lokal (`localhost:3000`) dan basis data uji PostgreSQL (`produk_test`):
+
+| ID Uji | Cakupan Verifikasi | Perintah / Endpoint | Hasil Aktual Terverifikasi | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **M10-01** | Instalasi `better-auth` & Migrasi Skema (`22` model) | `npm ls better-auth && npm run db:test` | `better-auth@1.7.30` (`0` CVE), migrasi `20261211084401_auth_dan_pemilik` sukses pada DB dev & uji | **LULUS (PASS)** |
+| **M10-02** | Anti-Injeksi Peran (`input: false`) & Promosi CLI Admin | `POST /api/auth/sign-up/email` (`role: "ADMIN"`) & `npx tsx prisma/jadikan-admin.ts` | `injeksi@contoh.test` tersimpan sebagai `PENGGUNA`; `admin@contoh.test` dipromosikan ke `ADMIN` | **LULUS (PASS)** |
+| **M10-03** | Pengalihan Optimistik `proxy.ts` & Uji Cookie Palsu di DAL | `GET /dasbor` (tanpa cookie & cookie palsu) | Tanpa cookie `307 -> /masuk`; cookie palsu ditolak `sesiWajib()` (`NEXT_REDIRECT -> /masuk`) | **LULUS (PASS)** |
+| **M10-04** | Akses Berbasis Peran (`GET /api/v1/pengguna`) | `curl -i` (Tamu, `PENGGUNA`, `ADMIN`) | Tamu `401`, `PENGGUNA` `403`, `ADMIN` `200` (DTO minimal `{ id, name, email, role }`) | **LULUS (PASS)** |
+| **M10-05** | Matriks Akses API & Server Action + Uji Regresi IDOR | `npx vitest run` & simulasi `cakupanItem -> {}` | **18/18 berkas (139/139 tes) lulus**; uji regresi menangkap IDOR (`expected 204 to be 404`) | **LULUS (PASS)** |

@@ -4,6 +4,17 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [Modul 10] - 2026-12-11 — Autentikasi Better Auth 1.7.30 & Otorisasi Berlapis (PAW Modul 10)
+> Dokumen teknis & bukti uji lengkap: [docs/praktikum/modul10.md](docs/praktikum/modul10.md)
+
+### Autentikasi, Skema Database, & Otorisasi Berlapis
+- **Better Auth `1.7.30` (Coexistence via `modelName`)**: Menambahkan `lib/auth.ts` (`prismaAdapter`, `emailAndPassword` 8–128 karakter, `role` default `"PENGGUNA"` dengan `input: false`, plugin `nextCookies()`) dan catch-all Route Handler `app/api/auth/[...all]/route.ts`, serta 4 model Prisma (`AuthUser`, `AuthSession`, `AuthAccount`, `AuthVerification`) + relasi opsional `Faskes.pemilikId` melalui migrasi `20261211084401_auth_dan_pemilik` (total **22 model & 16 enum**).
+- **Alur Masuk, Daftar, & Promosi Admin**: Menambahkan Server Actions `app/(auth)/actions.ts` (`daftar`, `masuk` dengan pesan netral anti-enumerasi, `keluar`), halaman `/masuk` & `/daftar`, `components/TombolKeluar.tsx` di header situs, serta skrip CLI `prisma/jadikan-admin.ts`.
+- **Matriks Akses, DAL, Proxy Optimistik, & API Terlindungi**: Menambahkan `lib/otorisasi.ts` (*deny-by-default* `IZIN`, `boleh`, `cakupanItem`), `lib/dal.ts` (`ambilSesi` + `sesiWajib`), pembaruan `proxy.ts` (`getSessionCookie` pada `/dasbor/:path*` & `/admin/pengguna/:path*`), `lib/layanan/item.ts`, `app/dasbor/*`, `app/api/v1/items/[id]/route.ts` (`401`/`400`/`404`/`204`), dan `app/api/v1/pengguna/route.ts` (`401`/`403`/`200` DTO minimal).
+- **Pengujian Otomatis & Uji Regresi IDOR**: Menambahkan `tests/data-uji.ts`, `tests/api/akses-item.test.ts` (7 skenario), dan `tests/aksi/hapus-item.test.ts` (3 skenario) — **18/18 berkas Vitest (139/139 pengujian) lulus**, dengan uji regresi IDOR terverifikasi (`expected 204 to be 404`), `npx tsc --noEmit` (`0` error), dan `npm run lint` (`0` error/warning).
+
+---
+
 ## [v0.3.6] - 2026-12-10 — Pemenuhan Penuh REST API v1 Phase B, Hardening Kriptografi (Tugas 1 & 2), Perbaikan PAW (Tugas 1 & 2) & Isolasi Client/Server
 > Rincian berkas & verifikasi lengkap: [docs/perubahan/perombakan-api-kripto-paw-2026-12-10.md](docs/perubahan/perombakan-api-kripto-paw-2026-12-10.md)
 > Panduan uji mandiri pengguna & Git Tag `v0.2`: [docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md](docs/PANDUAN_GIT_TAG_DAN_PENGUJIAN_V0.2.md)

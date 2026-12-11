@@ -4,6 +4,24 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-11 — Praktikum Modul 10: Autentikasi Better Auth `1.7.30` & Otorisasi Berlapis
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `praktikum/modul-10`
+- **Tujuan**:
+  1. Menyiapkan lingkungan `better-auth@1.7.30`, secret 44 karakter di `.env` (diabaikan Git), dan templat `.env.example`.
+  2. Menerapkan konfigurasi inti Better Auth (`lib/auth.ts`, `app/api/auth/[...all]/route.ts`) dengan model terpisah (`AuthUser`, `AuthSession`, `AuthAccount`, `AuthVerification`) serta relasi `Faskes.pemilikId` via migrasi `20261211084401_auth_dan_pemilik`.
+  3. Membangun alur `/masuk`, `/daftar`, `app/(auth)/actions.ts`, `components/TombolKeluar.tsx`, skrip `prisma/jadikan-admin.ts`, serta arsitektur otorisasi berlapis (`lib/otorisasi.ts`, `lib/dal.ts`, `proxy.ts`, `lib/layanan/item.ts`, `app/dasbor/*`, `/api/v1/items/[id]`, `/api/v1/pengguna`).
+  4. Menyusun 10 uji otomatis Vitest anti-IDOR/RBAC (`tests/data-uji.ts`, `tests/api/akses-item.test.ts`, `tests/aksi/hapus-item.test.ts`), menjalankan uji regresi IDOR, dan mendokumentasikan hasil ke `docs/praktikum/modul10.md` dan `docs/KKS/security/keamanan.md`.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `lib/{auth,otorisasi,dal}.ts`, `lib/layanan/item.ts`, `proxy.ts`, `prisma/{schema.prisma,jadikan-admin.ts}`, `prisma/migrations/20261211084401_auth_dan_pemilik/migration.sql`.
+  - `app/(auth)/{actions.ts,masuk/*,daftar/*}`, `app/api/auth/[...all]/route.ts`, `app/api/v1/{items/[id]/route.ts,pengguna/route.ts}`, `app/dasbor/*`, `app/page.tsx`, `components/TombolKeluar.tsx`.
+  - `tests/{data-uji.ts,api/akses-item.test.ts,aksi/hapus-item.test.ts}`, `docs/praktikum/modul10.md`, `docs/KKS/security/keamanan.md`, `README.md`, `CHANGELOG.md`, `EVALUASI.md`, `AI_LOG.md`, `.env.example`, `package.json`, `package-lock.json`.
+- **Cara Verifikasi**:
+  - `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `npx vitest run` (**18/18 berkas, 139/139 lulus**), simulasi uji regresi IDOR (`expected 204 to be 404` saat `cakupanItem` mengembalikan `{}`), serta uji langsung `curl -i` (`401`/`403`/`200`, `401`/`400`/`404`/`204`, injeksi `role=ADMIN`, dan cookie palsu pada `/dasbor`).
+
+---
+
 ## 2026-12-10 — Perombakan Struktur REST API v1 Phase B, Hardening Kriptografi (Tugas 1 & 2), Perbaikan PAW (Tugas 1 & 2) & Isolasi Client/Server (`v0.3.6`)
 
 - **Tool**: Google Antigravity (Gemini Models)
