@@ -1,0 +1,16 @@
+Target : http://localhost:3000
+Status : 200 OK
+--- Header Keamanan Wajib ---
+[ADA]       content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+[ADA]       x-frame-options: DENY
+[ADA]       x-content-type-options: nosniff
+[ADA]       referrer-policy: strict-origin-when-cross-origin
+[ADA]       permissions-policy: camera=(self), microphone=(), geolocation=()
+[ADA]       x-dns-prefetch-control: off
+--- Header Kebocoran Fingerprint ---
+[BERSIH]    x-powered-by: (tidak dikirim)
+--- Catatan TLS / HSTS ---
+[INFO]      strict-transport-security: tidak aktif pada HTTP localhost (wajib aktif di reverse proxy HTTPS produksi)
+--- Ringkasan ---
+Header wajib terpasang : 6/6
+Header fingerprint     : BERSIH
