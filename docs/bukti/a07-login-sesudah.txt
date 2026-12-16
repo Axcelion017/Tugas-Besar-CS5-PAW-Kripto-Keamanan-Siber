@@ -1,0 +1,8 @@
+Percobaan 1: 401
+Percobaan 2: 401
+Percobaan 3: 401
+Percobaan 4: 401
+Percobaan 5: 401
+Percobaan 6: 429
+Percobaan 7: 429
+Percobaan 8: 429

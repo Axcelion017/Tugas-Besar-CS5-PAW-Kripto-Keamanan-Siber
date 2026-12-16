@@ -1,0 +1,15 @@
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(self), microphone=(), geolocation=()
+X-DNS-Prefetch-Control: off
+Vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+content-type: application/json
+Date: Tue, 15 Dec 2026 08:49:45 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+Transfer-Encoding: chunked
+
+{"data":{"id":"FAS-MOD11-ANI-1","kodeFaskes":"FK-MOD11-ANI-01","nama":"Diubah oleh Budi (Bukti A01 Sebelum Mitigasi)","tipe":"KLINIK_PRATAMA","alamat":"Jl. Praktikum Keamanan No. 11A, Bandung","kota":"Bandung","kontak":"022-7701101","status":"ACTIVE","pemilikId":"qwsIqtndSIPMNX9JMP7UVEeQN8FIgjgI","createdAt":"2026-12-15T08:44:30.201Z"}}
