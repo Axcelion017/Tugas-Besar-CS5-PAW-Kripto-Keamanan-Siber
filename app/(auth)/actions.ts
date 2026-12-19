@@ -65,7 +65,7 @@ export async function daftar(
     throw error;
   }
 
-  redirect("/dasbor");
+  redirect("/beranda");
 }
 
 export async function masuk(
@@ -90,7 +90,7 @@ export async function masuk(
     throw error;
   }
 
-  redirect("/dasbor");
+  redirect("/beranda");
 }
 
 export async function keluar(): Promise<void> {
@@ -98,5 +98,5 @@ export async function keluar(): Promise<void> {
     headers: await headers(),
   });
 
-  redirect("/masuk");
+  redirect("/login");
 }

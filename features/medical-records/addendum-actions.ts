@@ -11,6 +11,7 @@ import {
   decryptExistingBasePayload,
   resolveAuthorizedAddendumContext,
 } from "@/features/medical-records/addendum-helpers";
+import { trySignMedicalRecordForDoctor } from "@/features/keys/signing-service";
 
 export async function addPrescriptionToMedicalRecordServerAction(params: {
   patientId: string;
@@ -65,15 +66,30 @@ export async function addPrescriptionToMedicalRecordServerAction(params: {
       version: newVersion,
     });
 
+    const resolvedFaskes = targetRecord?.faskesId || faskesId;
+    const resolvedIcd = targetRecord?.primaryIcd10 || "Z71.9";
+    const sigRx = await trySignMedicalRecordForDoctor({
+      id: newRecordId,
+      patientId: patient.id,
+      doctorId: docId,
+      faskesId: resolvedFaskes,
+      primaryIcd10: resolvedIcd,
+      version: newVersion,
+      encryptedPayload: bundle.encryptedPayload,
+      ivHex: bundle.ivHex,
+      hmacDigest: bundle.hmacDigest,
+      parentRecordId: targetRecord?.id || null,
+    });
+
     const created = await prisma.medicalRecord.create({
       data: {
         id: newRecordId,
         patientId: patient.id,
         doctorId: docId,
-        faskesId: targetRecord?.faskesId || faskesId,
+        faskesId: resolvedFaskes,
         appointmentId: targetRecord?.appointmentId || null,
         parentRecordId: targetRecord?.id || null,
-        primaryIcd10: targetRecord?.primaryIcd10 || "Z71.9",
+        primaryIcd10: resolvedIcd,
         diagnosisShort: targetRecord?.diagnosisShort || "Konsultasi Terapi Farmasi",
         encryptedPayload: bundle.encryptedPayload,
         ivHex: bundle.ivHex,
@@ -82,6 +98,7 @@ export async function addPrescriptionToMedicalRecordServerAction(params: {
         addendumReason: targetRecord
           ? `Addendum Penambahan Resep Obat oleh ${auth.session.name}`
           : null,
+        ...(sigRx ?? {}),
       },
     });
 
@@ -266,15 +283,30 @@ export async function addProcedureToMedicalRecordServerAction(params: {
       version: newVersion,
     });
 
+    const procFaskes = targetRecord?.faskesId || faskesId;
+    const procIcd = targetRecord?.primaryIcd10 || "Z01.8";
+    const sigProc = await trySignMedicalRecordForDoctor({
+      id: newRecordId,
+      patientId: patient.id,
+      doctorId: docId,
+      faskesId: procFaskes,
+      primaryIcd10: procIcd,
+      version: newVersion,
+      encryptedPayload: bundle.encryptedPayload,
+      ivHex: bundle.ivHex,
+      hmacDigest: bundle.hmacDigest,
+      parentRecordId: targetRecord?.id || null,
+    });
+
     const created = await prisma.medicalRecord.create({
       data: {
         id: newRecordId,
         patientId: patient.id,
         doctorId: docId,
-        faskesId: targetRecord?.faskesId || faskesId,
+        faskesId: procFaskes,
         appointmentId: targetRecord?.appointmentId || null,
         parentRecordId: targetRecord?.id || null,
-        primaryIcd10: targetRecord?.primaryIcd10 || "Z01.8",
+        primaryIcd10: procIcd,
         diagnosisShort:
           targetRecord?.diagnosisShort ||
           `Tindakan ${params.performerRole}: ${params.procedureName}`,
@@ -285,6 +317,7 @@ export async function addProcedureToMedicalRecordServerAction(params: {
         addendumReason: targetRecord
           ? `Addendum Tindakan [${params.icd9Code}] oleh ${auth.session.name}`
           : null,
+        ...(sigProc ?? {}),
       },
     });
 

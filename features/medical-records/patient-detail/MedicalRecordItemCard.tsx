@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { CanonicalSoapPayload } from "@/features/medical-records/crypto-service";
+import { SignatureVerificationBadge } from "@/components/clinical/SignatureVerificationBadge";
 
 export interface DoctorMedicalRecordRow {
   id: string;
@@ -17,6 +18,10 @@ export interface DoctorMedicalRecordRow {
   hmacDigest: string;
   version: number;
   addendumReason: string | null;
+  signatureHex?: string | null;
+  signingKeyId?: string | null;
+  signedAt?: string | null;
+  signatureAlgorithm?: string | null;
   createdAt: string;
   medicalImages: Array<{
     id: string;
@@ -114,6 +119,16 @@ export function MedicalRecordItemCard({
           <p>{decryptError}</p>
         </div>
       )}
+
+      <SignatureVerificationBadge
+        artifactType="MEDICAL_RECORD"
+        artifactId={record.id}
+        hasSignature={Boolean(record.signatureHex)}
+        signingKeyId={record.signingKeyId}
+        signatureAlgorithm={record.signatureAlgorithm}
+        signedAt={record.signedAt}
+        compact
+      />
 
       {isDecrypted && decrypted ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">

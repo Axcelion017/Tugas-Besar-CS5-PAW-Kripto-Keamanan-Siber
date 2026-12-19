@@ -1,4 +1,5 @@
 import "server-only";
+import { emitStructuredSiemEvent } from "@/lib/audit/siem-emitter";
 
 export type JenisKejadianKeamanan =
   | "akses_ditolak"
@@ -32,12 +33,29 @@ export function catatKejadian(
   jenis: JenisKejadianKeamanan,
   detail: DetailKejadianKeamanan
 ): void {
+  const detailBersih = sanitasiDetail(detail);
   const entri = {
     waktu: new Date().toISOString(),
     level: "WARN",
     jenis,
-    ...sanitasiDetail(detail),
+    ...detailBersih,
   };
 
   console.warn(JSON.stringify(entri));
+
+  emitStructuredSiemEvent({
+    severity: jenis === "akses_ditolak" || jenis === "eskalasi_ditolak" ? "CRITICAL" : "WARN",
+    action: jenis.toUpperCase(),
+    actorId: typeof detailBersih.userId === "string" ? detailBersih.userId : null,
+    actorName: typeof detailBersih.userId === "string" ? detailBersih.userId : "anonymous",
+    actorRole: "unknown",
+    targetResource: typeof detailBersih.rute === "string" ? detailBersih.rute : "api-v1",
+    ipAddress:
+      typeof detailBersih.ipAddress === "string"
+        ? detailBersih.ipAddress
+        : typeof detailBersih.ip === "string"
+          ? detailBersih.ip
+          : "127.0.0.1",
+    detail: JSON.stringify(detailBersih),
+  });
 }

@@ -80,6 +80,7 @@ export async function getMedicalRecordsServerAction(filters?: {
 
     const serialized = records.map((r) => ({
       ...r,
+      signedAt: r.signedAt ? r.signedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
       appointment: r.appointment
         ? {
@@ -221,6 +222,7 @@ export async function getSingleMedicalRecordServerAction(recordId: string) {
           ...safePatient,
           birthDate: safePatient.birthDate ? safePatient.birthDate.toISOString() : null,
         },
+        signedAt: record.signedAt ? record.signedAt.toISOString() : null,
         createdAt: record.createdAt.toISOString(),
         appointment: record.appointment
           ? {

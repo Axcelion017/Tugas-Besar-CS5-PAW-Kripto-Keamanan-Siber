@@ -19,7 +19,7 @@ echo "-> [OK] Seluruh 20 uji akses (10 Positif vs 10 Negatif) lulus."
 
 echo ""
 echo "[2/5] Memeriksa Hardening VM Ubuntu '$VM_NAME' (SSH Key-Only & Lynis >= 70)..."
-if command -v limactl &> /dev/null && limactl list -q 2>/dev/null | grep -qx "$VM_NAME"; then
+if command -v limactl &> /dev/null && limactl list --format '{{.Name}} {{.Status}}' 2>/dev/null | grep -qx "$VM_NAME Running"; then
   echo "  Runtime VM: Lima (macOS Apple Virtualization)"
   echo "  Kernel VM : $(limactl shell "$VM_NAME" -- uname -sr)"
   echo "  Init PID 1: $(limactl shell "$VM_NAME" -- ps -p 1 -o comm=)"
@@ -28,7 +28,7 @@ if command -v limactl &> /dev/null && limactl list -q 2>/dev/null | grep -qx "$V
   echo "$SSH_OUT" | grep -q "passwordauthentication no"
   echo "$SSH_OUT" | grep -q "permitrootlogin no"
   echo "-> [OK] SSH Daemon VM terverifikasi: passwordauthentication=no & permitrootlogin=no."
-elif command -v multipass &> /dev/null && multipass list 2>/dev/null | grep -q "^${VM_NAME}[[:space:]]"; then
+elif command -v multipass &> /dev/null && multipass list 2>/dev/null | grep -qE "^${VM_NAME}[[:space:]]+Running"; then
   echo "  Runtime VM: Multipass (Windows / macOS)"
   echo "  Kernel VM : $(multipass exec "$VM_NAME" -- uname -sr)"
   echo "  Init PID 1: $(multipass exec "$VM_NAME" -- ps -p 1 -o comm=)"

@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions/referral";
 import { ToastBanner } from "@/components/ui/ToastBanner";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
+import { SignatureVerificationBadge } from "@/components/clinical/SignatureVerificationBadge";
 
 interface HandledPatientOption {
   id: string;
@@ -426,11 +427,20 @@ export default function NakesRujukanPage() {
           <div className="divide-y divide-slate-100">
             {issuedReferrals.slice(0, 10).map((ref) => (
               <div key={ref.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div className="space-y-0.5">
+                <div className="space-y-1.5">
                   <p className="font-bold text-slate-900">
                     {ref.patientName} → <span className="text-emerald-700">{ref.targetFaskesName}</span> ({ref.targetSpecialty})
                   </p>
                   <p className="text-slate-600 line-clamp-1">{ref.clinicalSummary}</p>
+                  <SignatureVerificationBadge
+                    artifactType="REFERRAL"
+                    artifactId={ref.id}
+                    hasSignature={Boolean(ref.signatureHex)}
+                    signingKeyId={ref.signingKeyId}
+                    signatureAlgorithm={ref.signatureAlgorithm}
+                    signedAt={ref.signedAt}
+                    compact
+                  />
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-mono text-[11px] text-slate-500">{ref.id}</span>

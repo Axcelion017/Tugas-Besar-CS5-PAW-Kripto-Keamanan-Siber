@@ -42,6 +42,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  turbopack: {
+    root: process.cwd(),
+  },
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {

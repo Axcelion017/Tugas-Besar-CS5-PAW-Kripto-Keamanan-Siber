@@ -3,9 +3,17 @@
 // Sesuai prinsip praktikum Modul 6: aman dijalankan berulang kali tanpa memicu Unique Constraint Violation
 
 import "dotenv/config";
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db/prisma-client";
-import { UserRole, FamilyRelation, GrantEntityType, TriaseLevel, ImageType } from "@prisma/client";
+import {
+  UserRole,
+  FamilyRelation,
+  GrantEntityType,
+  TriaseLevel,
+  ImageType,
+  SigningKeyStatus,
+} from "@prisma/client";
 import {
   MOCK_FASKES,
   MOCK_DOCTORS,
@@ -20,6 +28,34 @@ import {
   encryptMedicalAttachment,
   encryptMedicalRecordPayload,
 } from "../features/medical-records/crypto-service";
+import {
+  ED25519_ALGORITHM,
+  buildMedicalRecordCanonicalPayload,
+  buildReferralCanonicalPayload,
+  generateEd25519KeyPair,
+  isValidHex,
+  signEd25519,
+  unwrapPrivateKeyWithKek,
+  wrapPrivateKeyWithKek,
+} from "../lib/crypto";
+
+function resolveSeedKekHex(): string {
+  const rawEnv = process.env.SIGNING_KEY_WRAP_SECRET?.trim();
+  if (rawEnv) {
+    return isValidHex(rawEnv, 64)
+      ? rawEnv.toLowerCase()
+      : createHash("sha256").update(rawEnv, "utf8").digest("hex");
+  }
+  const fallback = process.env.BETTER_AUTH_SECRET?.trim();
+  if (fallback) {
+    return createHash("sha256")
+      .update(`jagamedis-kek-fallback:${fallback}`, "utf8")
+      .digest("hex");
+  }
+  return createHash("sha256")
+    .update("jagamedis-local-dev-kek-do-not-use-in-production", "utf8")
+    .digest("hex");
+}
 
 async function main() {
   console.log("🚀 Memulai proses database seeding idempoten JagaMedis...");
@@ -204,6 +240,66 @@ async function main() {
         isActive: doc.accessStatus === "ACTIVE",
       },
     });
+  }
+
+  // 3b. SEED KUNCI TANDA TANGAN DIGITAL DOKTER ED25519 (DOCTOR_SIGNING_KEYS)
+  console.log("-> Seeding Doctor Ed25519 Signing Keys (Key Wrapping HKDF+AES-256-GCM)...");
+  const seedKekHex = resolveSeedKekHex();
+  const doctorSigningKeyMap = new Map<string, { keyId: string; privateKeyPem: string }>();
+  for (const doc of MOCK_DOCTORS) {
+    const existingActive = await prisma.doctorSigningKey.findFirst({
+      where: { doctorId: doc.id, status: SigningKeyStatus.ACTIVE },
+      orderBy: { version: "desc" },
+    });
+
+    if (existingActive) {
+      try {
+        const unwrappedPem = await unwrapPrivateKeyWithKek(
+          existingActive.encryptedPrivateKeyHex,
+          existingActive.privateKeyIvHex,
+          seedKekHex,
+          { doctorId: doc.id, keyId: existingActive.id }
+        );
+        doctorSigningKeyMap.set(doc.id, {
+          keyId: existingActive.id,
+          privateKeyPem: unwrappedPem,
+        });
+        continue;
+      } catch {
+        // Jika KEK berubah di lingkungan lokal, rotasi kunci lama dan terbitkan v+1
+      }
+    }
+
+    const keyId = `DSK-${doc.id.replace(/[^A-Za-z0-9]/g, "")}-V1`;
+    const pair = await generateEd25519KeyPair();
+    const wrapped = await wrapPrivateKeyWithKek(pair.privateKeyPem, seedKekHex, {
+      doctorId: doc.id,
+      keyId,
+    });
+
+    await prisma.doctorSigningKey.upsert({
+      where: { id: keyId },
+      update: {
+        publicKeyPem: pair.publicKeyPem,
+        fingerprintSha256: pair.fingerprintSha256,
+        encryptedPrivateKeyHex: wrapped.encryptedPrivateKeyHex,
+        privateKeyIvHex: wrapped.privateKeyIvHex,
+        status: SigningKeyStatus.ACTIVE,
+        version: 1,
+      },
+      create: {
+        id: keyId,
+        doctorId: doc.id,
+        algorithm: ED25519_ALGORITHM,
+        publicKeyPem: pair.publicKeyPem,
+        fingerprintSha256: pair.fingerprintSha256,
+        encryptedPrivateKeyHex: wrapped.encryptedPrivateKeyHex,
+        privateKeyIvHex: wrapped.privateKeyIvHex,
+        status: SigningKeyStatus.ACTIVE,
+        version: 1,
+      },
+    });
+    doctorSigningKeyMap.set(doc.id, { keyId, privateKeyPem: pair.privateKeyPem });
   }
 
   // 4. SEED PROFIL STAF ADMISI & TRIASE (STAFF_MEMBERS)
@@ -409,6 +505,31 @@ async function main() {
       hmacDigest = bundle.hmacDigest;
     }
 
+    const doc01Key = doctorSigningKeyMap.get("DOC-01");
+    let signatureHex: string | null = null;
+    let signingKeyId: string | null = null;
+    let signedAt: Date | null = null;
+    let signatureAlgorithm: string | null = null;
+
+    if (doc01Key) {
+      const canonical = buildMedicalRecordCanonicalPayload({
+        id: record.recordId,
+        patientId: record.patientId,
+        doctorId: "DOC-01",
+        faskesId: record.faskesId,
+        primaryIcd10: record.primaryIcd10,
+        version: record.version,
+        encryptedPayload,
+        ivHex,
+        hmacDigest,
+        parentRecordId: null,
+      });
+      signatureHex = await signEd25519(canonical, doc01Key.privateKeyPem);
+      signingKeyId = doc01Key.keyId;
+      signedAt = new Date();
+      signatureAlgorithm = ED25519_ALGORITHM;
+    }
+
     await prisma.medicalRecord.upsert({
       where: { id: record.recordId },
       update: {
@@ -419,6 +540,10 @@ async function main() {
         hmacDigest,
         version: record.version,
         isBreakGlass: record.isBreakGlass || false,
+        signatureHex,
+        signingKeyId,
+        signedAt,
+        signatureAlgorithm,
       },
       create: {
         id: record.recordId,
@@ -432,6 +557,10 @@ async function main() {
         hmacDigest,
         version: record.version,
         isBreakGlass: record.isBreakGlass || false,
+        signatureHex,
+        signingKeyId,
+        signedAt,
+        signatureAlgorithm,
       },
     });
 
@@ -514,14 +643,39 @@ async function main() {
     });
   }
 
-  // 9. SEED SURAT RUJUKAN DIGITAL LINTAS FASKES (REFERRALS)
-  console.log("-> Seeding Digital Cross-Faskes Referrals...");
+  // 9. SEED SURAT RUJUKAN DIGITAL LINTAS FASKES (REFERRALS) + TANDA TANGAN ED25519
+  console.log("-> Seeding Digital Cross-Faskes Referrals (Ed25519 Signed)...");
   const referralValidUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const ref1Summary =
+    "Hipertensi refrakter dengan dugaan komplikasi kardiomegali, memerlukan evaluasi echocardiography lanjutan.";
+  const doc01RefKey = doctorSigningKeyMap.get("DOC-01");
+  const ref1Sig = doc01RefKey
+    ? await signEd25519(
+        buildReferralCanonicalPayload({
+          id: "REF-2026-001",
+          patientId: "P-101",
+          issuedByDoctorId: "DOC-01",
+          sourceFaskesId: "FAS-01",
+          targetFaskesId: "FAS-02",
+          targetSpecialty: "Spesialis Kardiologi",
+          urgency: "MENDESAK",
+          clinicalSummary: ref1Summary,
+          diagnosisIcd10: "I10",
+          validUntilIso: referralValidUntil.toISOString(),
+        }),
+        doc01RefKey.privateKeyPem
+      )
+    : null;
+
   await prisma.referral.upsert({
     where: { id: "REF-2026-001" },
     update: {
       status: "ISSUED",
       validUntil: referralValidUntil,
+      signatureHex: ref1Sig,
+      signingKeyId: doc01RefKey?.keyId ?? null,
+      signedAt: ref1Sig ? new Date() : null,
+      signatureAlgorithm: ref1Sig ? ED25519_ALGORITHM : null,
     },
     create: {
       id: "REF-2026-001",
@@ -531,20 +685,48 @@ async function main() {
       targetFaskesId: "FAS-02",
       targetSpecialty: "Spesialis Kardiologi",
       urgency: "MENDESAK",
-      clinicalSummary:
-        "Hipertensi refrakter dengan dugaan komplikasi kardiomegali, memerlukan evaluasi echocardiography lanjutan.",
+      clinicalSummary: ref1Summary,
       diagnosisIcd10: "I10",
       status: "ISSUED",
       accessGrantId: "GRANT-01",
       validUntil: referralValidUntil,
+      signatureHex: ref1Sig,
+      signingKeyId: doc01RefKey?.keyId ?? null,
+      signedAt: ref1Sig ? new Date() : null,
+      signatureAlgorithm: ref1Sig ? ED25519_ALGORITHM : null,
     },
   });
+
+  const ref2Summary =
+    "Rujukan evaluasi lanjutan gangguan metabolik dan penyesuaian terapi antihipertensi tingkat lanjut.";
+  const doc02RefKey = doctorSigningKeyMap.get("DOC-02");
+  const ref2Sig = doc02RefKey
+    ? await signEd25519(
+        buildReferralCanonicalPayload({
+          id: "REF-2026-002",
+          patientId: "P-102",
+          issuedByDoctorId: "DOC-02",
+          sourceFaskesId: "FAS-02",
+          targetFaskesId: "FAS-01",
+          targetSpecialty: "Poli Penyakit Dalam",
+          urgency: "RUTIN",
+          clinicalSummary: ref2Summary,
+          diagnosisIcd10: "E11",
+          validUntilIso: referralValidUntil.toISOString(),
+        }),
+        doc02RefKey.privateKeyPem
+      )
+    : null;
 
   await prisma.referral.upsert({
     where: { id: "REF-2026-002" },
     update: {
       status: "ACCEPTED",
       validUntil: referralValidUntil,
+      signatureHex: ref2Sig,
+      signingKeyId: doc02RefKey?.keyId ?? null,
+      signedAt: ref2Sig ? new Date() : null,
+      signatureAlgorithm: ref2Sig ? ED25519_ALGORITHM : null,
     },
     create: {
       id: "REF-2026-002",
@@ -554,11 +736,14 @@ async function main() {
       targetFaskesId: "FAS-01",
       targetSpecialty: "Poli Penyakit Dalam",
       urgency: "RUTIN",
-      clinicalSummary:
-        "Rujukan evaluasi lanjutan gangguan metabolik dan penyesuaian terapi antihipertensi tingkat lanjut.",
+      clinicalSummary: ref2Summary,
       diagnosisIcd10: "E11",
       status: "ACCEPTED",
       validUntil: referralValidUntil,
+      signatureHex: ref2Sig,
+      signingKeyId: doc02RefKey?.keyId ?? null,
+      signedAt: ref2Sig ? new Date() : null,
+      signatureAlgorithm: ref2Sig ? ED25519_ALGORITHM : null,
     },
   });
 

@@ -45,7 +45,7 @@ export const ambilSesi = cache(async (): Promise<SesiPengguna | null> => {
 export async function sesiWajib(): Promise<SesiPengguna> {
   const sesi = await ambilSesi();
   if (!sesi) {
-    redirect("/masuk");
+    redirect("/login");
   }
   return sesi;
 }

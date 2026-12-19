@@ -14,6 +14,7 @@ import { randomInt } from "node:crypto";
 import { requireSession, recordSecurityAuditBestEffort } from "@/features/auth/guard";
 import { safeRevalidate } from "@/lib/utils/revalidate";
 import { CreateReferralApiSchema, UpdateReferralApiSchema } from "@/lib/validations/api/clinical-consent";
+import { trySignReferralForDoctor } from "@/features/keys/signing-service";
 
 export interface SerializedReferral {
   id: string;
@@ -34,6 +35,10 @@ export interface SerializedReferral {
   accessGrantId: string | null;
   receivingAppointmentId: string | null;
   notes: string | null;
+  signatureHex: string | null;
+  signingKeyId: string | null;
+  signedAt: string | null;
+  signatureAlgorithm: string | null;
   validUntil: string;
   createdAt: string;
 }
@@ -91,6 +96,10 @@ export async function getReferralsServerAction(direction?: "incoming" | "outgoin
         accessGrantId: r.accessGrantId,
         receivingAppointmentId: r.receivingAppointmentId,
         notes: r.notes,
+        signatureHex: r.signatureHex ?? null,
+        signingKeyId: r.signingKeyId ?? null,
+        signedAt: r.signedAt ? r.signedAt.toISOString() : null,
+        signatureAlgorithm: r.signatureAlgorithm ?? null,
         validUntil: r.validUntil.toISOString(),
         createdAt: r.createdAt.toISOString(),
       })),
@@ -143,6 +152,19 @@ export async function createReferralServerAction(rawData: Record<string, unknown
     const referralId = `REF-${Date.now().toString().slice(-6)}`;
     const grantId = `AG-REF-${Date.now().toString().slice(-5)}`;
     const validUntil = new Date(Date.now() + data.validDays * 24 * 60 * 60 * 1000);
+    const issuedByDoctorId = auth.role === "nakes" ? auth.session.id : null;
+    const signatureFields = await trySignReferralForDoctor({
+      id: referralId,
+      patientId: patient.id,
+      issuedByDoctorId,
+      sourceFaskesId: sourceFaskes.id,
+      targetFaskesId: targetFaskes.id,
+      targetSpecialty: data.targetSpecialty,
+      urgency: data.urgency,
+      clinicalSummary: data.clinicalSummary,
+      diagnosisIcd10: data.diagnosisIcd10 || null,
+      validUntilIso: validUntil.toISOString(),
+    });
 
     const created = await prisma.$transaction(async (tx) => {
       await tx.accessGrant.create({
@@ -162,7 +184,7 @@ export async function createReferralServerAction(rawData: Record<string, unknown
         data: {
           id: referralId,
           patientId: patient.id,
-          issuedByDoctorId: auth.role === "nakes" ? auth.session.id : null,
+          issuedByDoctorId,
           sourceFaskesId: sourceFaskes.id,
           targetFaskesId: targetFaskes.id,
           targetSpecialty: data.targetSpecialty,
@@ -172,6 +194,7 @@ export async function createReferralServerAction(rawData: Record<string, unknown
           status: ReferralStatus.ISSUED,
           accessGrantId: grantId,
           validUntil,
+          ...(signatureFields ?? {}),
         },
       });
     });

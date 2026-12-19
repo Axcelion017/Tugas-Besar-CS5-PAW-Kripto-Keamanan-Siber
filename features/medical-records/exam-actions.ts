@@ -17,6 +17,7 @@ import {
   hasValidGrantForDoctor,
 } from "@/features/medical-records/helpers";
 import { safeRevalidate } from "@/lib/utils/revalidate";
+import { trySignMedicalRecordForDoctor } from "@/features/keys/signing-service";
 
 export interface ServerActionResponse {
   success: boolean;
@@ -193,6 +194,19 @@ export async function submitPemeriksaanKlinisAction(
     hmacDigest = bundle.hmacDigest;
   }
 
+  const signatureFields = await trySignMedicalRecordForDoctor({
+    id: recordId,
+    patientId: patient.id,
+    doctorId,
+    faskesId,
+    primaryIcd10: validData.icd10,
+    version,
+    encryptedPayload,
+    ivHex,
+    hmacDigest,
+    parentRecordId: null,
+  });
+
   try {
     await prisma.$transaction(async (tx) => {
       await tx.medicalRecord.create({
@@ -218,6 +232,7 @@ export async function submitPemeriksaanKlinisAction(
             recordedAt: new Date().toISOString(),
           },
           claimStatus: "DRAFT",
+          ...(signatureFields ?? {}),
         },
       });
 

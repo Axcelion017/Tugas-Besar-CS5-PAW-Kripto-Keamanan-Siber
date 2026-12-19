@@ -1,9 +1,12 @@
 import React, { Suspense } from "react";
+import { connection } from "next/server";
+import { DashboardSkeleton } from "@/components/ui/Skeleton";
 import { daftarFaskesPublik } from "@/lib/layanan/faskes";
 import { KartuCuaca } from "@/components/KartuCuaca";
 import { FaskesCatalogClient } from "./FaskesCatalogClient";
 
-export default async function FaskesSearchPage() {
+async function FaskesSearchContent() {
+  await connection();
   const { items, diambilPada } = await daftarFaskesPublik();
   const waktuDiambilWib = new Date(diambilPada).toLocaleTimeString("id-ID", {
     timeZone: "Asia/Jakarta",
@@ -25,5 +28,17 @@ export default async function FaskesSearchPage() {
         </Suspense>
       }
     />
+  );
+}
+
+export default function FaskesSearchPage() {
+  return (
+    <Suspense
+      fallback={
+        <DashboardSkeleton noticeText="Memuat direktori fasilitas kesehatan dari PostgreSQL..." />
+      }
+    >
+      <FaskesSearchContent />
+    </Suspense>
   );
 }

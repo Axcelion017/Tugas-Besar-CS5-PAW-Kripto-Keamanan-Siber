@@ -11,6 +11,7 @@ import {
 } from "@/lib/actions/referral";
 import { Modal } from "@/components/ui/Modal";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
+import { SignatureVerificationBadge } from "@/components/clinical/SignatureVerificationBadge";
 
 interface FaskesOpt {
   id: string;
@@ -240,7 +241,18 @@ export default function StafRujukanAdminPage() {
                       </p>
                       <p className="text-[11px] text-slate-500">{r.targetSpecialty}</p>
                     </td>
-                    <td className="p-4 text-slate-600 max-w-sm">{r.clinicalSummary}</td>
+                    <td className="p-4 text-slate-600 max-w-sm space-y-1.5">
+                      <p>{r.clinicalSummary}</p>
+                      <SignatureVerificationBadge
+                        artifactType="REFERRAL"
+                        artifactId={r.id}
+                        hasSignature={Boolean(r.signatureHex)}
+                        signingKeyId={r.signingKeyId}
+                        signatureAlgorithm={r.signatureAlgorithm}
+                        signedAt={r.signedAt}
+                        compact
+                      />
+                    </td>
                     <td className="p-4 font-bold text-slate-700">{r.urgency}</td>
                     <td className="p-4">
                       <span

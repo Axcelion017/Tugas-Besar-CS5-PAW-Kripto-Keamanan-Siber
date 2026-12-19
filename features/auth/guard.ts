@@ -3,6 +3,7 @@ import { UserSession } from "@/lib/auth/types";
 import { resolveBetterAuthSession } from "@/lib/auth/better-auth-session";
 import { prisma } from "@/lib/db/prisma";
 import { AuditAction, AuditSeverity, UserRole } from "@prisma/client";
+import { emitStructuredSiemEvent } from "@/lib/audit/siem-emitter";
 
 export type NormalizedRole = "pasien" | "nakes" | "staf" | "admin";
 
@@ -47,6 +48,22 @@ export async function recordSecurityAuditBestEffort(params: {
   ipAddress?: string;
   userAgent?: string;
 }): Promise<void> {
+  const resolvedSeverity = params.severity ?? AuditSeverity.INFO;
+  const resolvedIp = params.ipAddress || "127.0.0.1";
+  const resolvedUa = params.userAgent || "JagaMedis Server Guard";
+
+  emitStructuredSiemEvent({
+    severity: resolvedSeverity as "INFO" | "WARN" | "CRITICAL",
+    action: String(params.action),
+    actorId: params.actorId ?? null,
+    actorName: params.actorName,
+    actorRole: params.actorRole,
+    targetResource: params.targetResource,
+    ipAddress: resolvedIp,
+    userAgent: resolvedUa,
+    detail: params.detail,
+  });
+
   try {
     await prisma.securityAuditLog.create({
       data: {
@@ -55,9 +72,9 @@ export async function recordSecurityAuditBestEffort(params: {
         actorRole: mapNormalizedRoleToPrisma(params.actorRole),
         action: params.action,
         targetResource: params.targetResource,
-        ipAddress: params.ipAddress || "127.0.0.1",
-        userAgent: params.userAgent || "JagaMedis Server Guard",
-        severity: params.severity ?? AuditSeverity.INFO,
+        ipAddress: resolvedIp,
+        userAgent: resolvedUa,
+        severity: resolvedSeverity,
         detail: params.detail,
       },
     });

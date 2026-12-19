@@ -41,6 +41,7 @@ async function resetProdukTestFaskes() {
   await prisma.appointment.deleteMany();
   await prisma.accessGrant.deleteMany();
   await prisma.familyMember.deleteMany();
+  await prisma.doctorSigningKey.deleteMany();
   await prisma.doctor.deleteMany();
   await prisma.staffMember.deleteMany();
   await prisma.patient.deleteMany();

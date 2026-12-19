@@ -99,6 +99,7 @@ export function RoleNav({ session }: RoleNavProps) {
     { href: "/nakes/jadwal", label: "Jadwal Praktik Mingguan", icon: IconCalendar },
     { href: "/nakes/pasien-lookup", label: "Daftar Pasien & Rekam Medis", icon: IconSearch },
     { href: "/nakes/rujukan", label: "Surat Rujukan Digital", icon: IconSend },
+    { href: "/nakes/kunci-digital", label: "Kunci & Tanda Tangan Digital", icon: IconShield },
     { href: "/nakes/offline-sync", label: "Status Sinkronisasi Offline", icon: IconRefreshCw },
   ];
 

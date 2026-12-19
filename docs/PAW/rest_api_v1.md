@@ -1,4 +1,4 @@
-# Spesifikasi REST API v1 — JagaMedis (`v0.3.7`)
+# Spesifikasi REST API v1 — JagaMedis (`v0.3.8`)
 
 Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada JagaMedis sesuai **RFC 9110 (HTTP Semantics)**, **RFC 9457 (Problem Details for HTTP APIs)**, **OpenAPI 3.1.0**, konvensi **Next.js 16 Route Handlers** (`await context.params`), validasi modular **Zod v4** (`lib/validations/api/*`), serta pemisahan wewenang **4-Role RBAC & Anti-BOLA**.
 
@@ -6,7 +6,7 @@ Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada 
 
 ## 1. Konvensi Global API v1
 
-- **Base Path**: `/api/v1` (total **35 Route Handler files** di `app/api/v1/` + **5 utility/auth routes** di `app/api/` termasuk `/api/auth/[...all]` Better Auth = **40 Route Handlers**).
+- **Base Path**: `/api/v1` (total **36 Route Handler files** di `app/api/v1/` yang dimodularisasi menjadi **60 handler 1-metode-1-berkas** di `lib/api/handlers/<domain>/<aksi>.ts` + **5 utility/auth routes** di `app/api/` termasuk `/api/auth/[...all]` Better Auth = **41 Route Handlers**).
 - **Spesifikasi Mesin-Terbaca**:
   - Endpoint dinamis: `GET /api/v1/openapi.json` ([app/api/v1/openapi.json/route.ts](../../app/api/v1/openapi.json/route.ts), sumber di [lib/api/openapi-spec.ts](../../lib/api/openapi-spec.ts))
   - Berkas statis YAML: [docs/api/openapi.yaml](../api/openapi.yaml)
@@ -41,7 +41,7 @@ Dokumen ini mendefinisikan kontrak lengkap REST API berversi (`/api/v1/*`) pada 
 
 ---
 
-## 2. Katalog Lengkap Endpoint Aktif — `/api/v1/*` (35 Route Handlers, Core + Phase B + Otorisasi Berlapis Better Auth)
+## 2. Katalog Lengkap Endpoint Aktif — `/api/v1/*` (36 Route Handlers Modular, Core + Phase B + Better Auth + Ed25519)
 
 ### A. Autentikasi Sesi & Spesifikasi OpenAPI
 | Metode | Path | Peran | ID Kebutuhan | Kode Status | Implementasi |
