@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
   getUserSession,
@@ -130,6 +131,17 @@ export default function DashboardLayout({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <Link
+              href="/beranda"
+              aria-current={pathname === "/beranda" ? "page" : undefined}
+              className={`px-3 py-1.5 rounded-lg border text-xs font-bold transition whitespace-nowrap ${
+                pathname === "/beranda"
+                  ? "bg-red-50 border-red-200 text-red-700"
+                  : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              Ikhtisar Sistem
+            </Link>
             <NetworkStatusBanner />
           </div>
         </header>

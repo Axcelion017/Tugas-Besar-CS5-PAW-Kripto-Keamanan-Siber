@@ -1,4 +1,4 @@
-# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.7` — PAW)
+# Arsitektur Aplikasi & Keputusan Desain Antarmuka — JagaMedis (`v0.3.8` — PAW)
 
 Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas batas **Client-Side vs Server-Side vs Isomorphic Shared**, hierarki komponen antarmuka, strategi *Hybrid Feature-Modular* (`<= 350` LOC), Server Components, **REST API v1 lengkap berstandar RFC 9457 & OpenAPI 3.1** (`docs/PAW/rest_api_v1.md`), arsitektur *Offline-First* PWA, serta kontrak antarmuka bertipe (*strictly typed interfaces*) pada sistem **JagaMedis** (sebelumnya Resilio-Health).
 
@@ -46,7 +46,7 @@ Dokumen ini mendokumentasikan keputusan rancangan arsitektur, pemisahan tegas ba
   - **Stateful Invalidation (UU PDP)**: Mendukung pembatalan hak akses instan (*Instant Revocation*) di sisi server saat pasien mencabut persetujuan (*1-Click Revoke*) atau saat pengguna logout.
 
 ### 1.7 Integrasi Basis Data PostgreSQL Riil & Prisma 7 ORM (Clean Architecture Backend)
-- **Keputusan**: Mengintegrasikan basis data PostgreSQL 17 lokal (`localhost:5432/resilio_health`) menggunakan **Prisma 7 ORM** (`@prisma/client@7.10.1`, `@prisma/adapter-pg`, dan connection pool `pg`) dengan **18 model relasional & 16 enum** (termasuk `sessions`, `family_members`, dan `referrals` untuk rujukan digital lintas faskes tanpa sisa `localStorage`).
+- **Keputusan**: Mengintegrasikan basis data PostgreSQL 17 lokal (`localhost:5432/resilio_health`) menggunakan **Prisma 7 ORM** (`@prisma/client@7.10.1`, `@prisma/adapter-pg`, dan connection pool `pg`) dengan **21 model relasional & 17 enum** (termasuk `sessions`, `accounts`, `verifications`, `family_members`, `referrals`, dan `doctor_signing_keys` untuk tanda tangan digital `Ed25519`). Seluruh 36 Route Handler `/api/v1/*` dimodularisasi menjadi 60 handler terpisah (`1 metode HTTP = 1 berkas`) di `lib/api/handlers/`, dan 4 halaman praktikum tak terhubung (`/masuk`, `/daftar`, `/dasbor` UI, `/katalog/[id]`) telah dihapus.
 - **Alasan**:
   - **Integritas Referensial Medis Kepatuhan Regulasi**: Menegakkan aturan penghapusan `onDelete: Restrict` pada seluruh entitas rekam medis dan master faskes guna mematuhi kewajiban retensi data rekam medis sesuai Permenkes No. 24/2022.
   - **Pemisahan Modular Backend**: Klien database dipisahkan ke `lib/db/prisma-client.ts` (khusus CLI/seed `tsx prisma/seed.ts`) dan `lib/db/prisma.ts` (dilindungi `import "server-only"` untuk runtime Next.js), dengan seeder idempoten berbasis `upsert` yang menghasilkan enkripsi AEAD+HKDF nyata (baik SOAP maupun citra medis biner) dan tanggal jadwal sinkron zona waktu WIB.

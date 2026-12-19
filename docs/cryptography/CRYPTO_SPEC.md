@@ -1,6 +1,6 @@
-# Spesifikasi Komponen Kriptografi — JagaMedis (`v0.3.6`)
+# Spesifikasi Komponen Kriptografi — JagaMedis (`v0.3.8`)
 
-Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem **JagaMedis** (sebelumnya Resilio-Health) sesuai standar internasional (**NIST SP 800-38D, SP 800-57, SP 800-107, RFC 5869, RFC 2104, CWE-208**) dan regulasi nasional (**Permenkes RI No. 24/2022 & UU PDP No. 27/2022**), termasuk penguatan pasca-umpan balik Kriptografi Tugas 1 & Tugas 2.
+Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem **JagaMedis** (sebelumnya Resilio-Health) sesuai standar internasional (**NIST SP 800-38D, SP 800-57, SP 800-107, FIPS 186-5, RFC 5869, RFC 2104, RFC 8032, CWE-208**) dan regulasi nasional (**Permenkes RI No. 24/2022 & UU PDP No. 27/2022**), mencakup fondasi AEAD Tugas 1–2 serta tanda tangan digital asimetris `Ed25519` & manajemen siklus hidup kunci Tugas 3 ([`docs/cryptography/Tugas3/RANCANGAN_TUGAS3_KRIPTO.md`](./Tugas3/RANCANGAN_TUGAS3_KRIPTO.md)).
 
 ---
 
@@ -29,6 +29,11 @@ Dokumen ini mendefinisikan spesifikasi teknis komponen kriptografi pada sistem *
    - **Tujuan Keamanan**: Integritas data (*Integrity*) dan otentisitas (*Authenticity*) atas *ciphertext* dengan konstruksi *Encrypt-then-MAC*.
    - **Verifikasi Waktu Konstan**: Baik `verifyHMAC()` (string hex) maupun `verifyHMACBytes()` (biner `ArrayBuffer`/`Uint8Array` untuk citra medis) menggunakan `globalThis.crypto.subtle.verify("HMAC", ...)` alih-alih perbandingan string `===`, serta menolak digest/kunci tidak valid secara *Fail-Closed* (`false`).
    - **Panjang Digest**: 256-bit (32 bytes / 64 karakter hex strict).
+
+5. **Tanda Tangan Digital Asimetris `Ed25519` & Key Wrapping (`lib/crypto/signature.ts`, `features/keys/` — RFC 8032 / NIST FIPS 186-5)**:
+   - **Tujuan Keamanan**: *Non-Repudiation* dan verifikasi keaslian penandatangan dokter atas RME, Addendum, dan Surat Rujukan lintas faskes (Tugas 3 `v0.3`).
+   - **Ukuran Parameter**: Kunci publik 32 byte (SPKI PEM + `SHA-256` fingerprint 64 hex), kunci privat 32 byte (PKCS#8 PEM dibungkus `HKDF-SHA256` + `AES-256-GCM` + 96-bit IV + AAD `KEYWRAP|DOCTOR:{doctorId}|KEY:{keyId}|ALG:ED25519` memakai `SIGNING_KEY_WRAP_SECRET`), tanda tangan deterministik 64 byte (128 hex).
+   - **Siklus Hidup Kunci (`features/keys/key-policy.ts`)**: `ACTIVE`, `ROTATED` (dokumen historis `signedAt <= rotatedAt` tetap valid; pasca-rotasi ditolak), `REVOKED` (Fail-Closed), dan `COMPROMISED` (menolak tanda tangan `>= compromisedAt`, mempertahankan audit pra-kompromi).
 
 ---
 

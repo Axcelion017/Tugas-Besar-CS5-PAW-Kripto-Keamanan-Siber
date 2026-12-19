@@ -1,0 +1,59 @@
+{
+  "version": "1.0.0",
+  "service": "jagamedis-his",
+  "timezone": "UTC",
+  "rules": [
+    {
+      "id": "RULE-01",
+      "name": "Authentication Brute-Force Burst",
+      "mitre": "T1110 - Brute Force",
+      "severity": "HIGH",
+      "matchActions": ["LOGIN_FAILED", "LOGIN_GAGAL", "BATAS_LAJU_TERLAMPAUI"],
+      "groupBy": "ipAddress",
+      "windowSeconds": 60,
+      "preTuningThreshold": 2,
+      "postTuningThreshold": 5,
+      "playbook": "security/playbooks/PB-02-bola-idor-and-brute-force.md",
+      "rationale": "Pre-tuning ambang >=2 memicu False Positive saat dokter salah ketik kata sandi 2 kali; post-tuning >=5 dalam 60 detik menargetkan serangan otomatis nyata."
+    },
+    {
+      "id": "RULE-02",
+      "name": "BOLA / IDOR Cross-Patient Enumeration",
+      "mitre": "T1087 / OWASP API1:2023",
+      "severity": "CRITICAL",
+      "matchActions": ["IDOR_BLOCKED", "AKSES_DITOLAK", "ESKALASI_DITOLAK"],
+      "groupBy": "actorId",
+      "windowSeconds": 120,
+      "preTuningThreshold": 1,
+      "postTuningThreshold": 3,
+      "playbook": "security/playbooks/PB-02-bola-idor-and-brute-force.md",
+      "rationale": "Pre-tuning ambang >=1 memicu False Positive saat tab lama diklik setelah consent baru dicabut; post-tuning >=3 dalam 120 detik mendeteksi enumerasi ID berulang."
+    },
+    {
+      "id": "RULE-03",
+      "name": "Cryptographic Integrity or Signature Tampering",
+      "mitre": "T1565 - Data Manipulation",
+      "severity": "CRITICAL",
+      "matchActions": ["HMAC_MISMATCH", "SIGNATURE_INVALID"],
+      "groupBy": "targetResource",
+      "windowSeconds": 300,
+      "preTuningThreshold": 1,
+      "postTuningThreshold": 1,
+      "playbook": "security/playbooks/PB-03-hmac-tamper-and-key-compromise.md",
+      "rationale": "Zero-tolerance (ambang = 1): setiap kegagalan HMAC-SHA256 atau tanda tangan Ed25519 wajib segera memicu eskalasi CRITICAL."
+    },
+    {
+      "id": "RULE-04",
+      "name": "High-Impact Clinical Override & Key Compromise",
+      "mitre": "T1078 / T1486",
+      "severity": "CRITICAL",
+      "matchActions": ["BREAK_GLASS_ACCESS", "QUARANTINE_FASKES", "KEY_REVOKED"],
+      "groupBy": "actorId",
+      "windowSeconds": 300,
+      "preTuningThreshold": 1,
+      "postTuningThreshold": 1,
+      "playbook": "security/playbooks/PB-01-ransomware-kill-switch.md",
+      "rationale": "Aktivitas darurat berdampak tinggi (Break-Glass IGD, Ransomware Kill-Switch, pencabutan kunci Ed25519) harus selalu diaudit segera."
+    }
+  ]
+}

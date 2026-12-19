@@ -1,0 +1,20 @@
+title = "JagaMedis Gitleaks Configuration (sec-0.3)"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Vektor uji kriptografi sintetis deterministik & token mock unit test (tidak ada rahasia nyata)"
+paths = [
+  '''^tests/.*\.test\.ts$''',
+  '''^prisma/fixtures/demo-users\.ts$''',
+  '''^docs/praktikum/modul05\.md$''',
+]
+
+[[allowlists]]
+description = "Mock encryptionKeyHex sintetis Milestone 1-2 (tag v0.1 & v0.2 tidak boleh di-rewrite; sudah dihapus dari HEAD sejak Fase 1)"
+commits = [
+  "31814d71ca6e4634bb415c78b3628a471b537925",
+  "ee19e407b29e69c84a46198fd0dc525a4cf8c383",
+  "88ed6f9d78649a31c08f933998d5a06c8e7cf81f",
+]

@@ -1,0 +1,36 @@
+# TLS & HSTS Verification Output (2026-12-18T05:16:27Z)
+--- openssl s_client TLSv1.3/1.2 handshake ---
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Protocol: TLSv1.3
+Verify return code: 18 (self-signed certificate)
+
+--- Uji Penolakan Protokol Usang (TLSv1.1 harus gagal/ditolak) ---
+TLSv1.1: DITOLAK (curl: (35) LibreSSL/3.3.6: error:1404B42E:SSL routines:ST_CONNECT:tlsv1 alert protocol version)
+
+--- curl -skI https://127.0.0.1:8443/api/health ---
+HTTP/2 200 
+server: nginx
+date: Fri, 18 Dec 2026 05:16:28 GMT
+content-type: application/json
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+permissions-policy: camera=(self), microphone=(), geolocation=()
+x-dns-prefetch-control: off
+vary: rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch, Accept-Encoding
+strict-transport-security: max-age=31536000; includeSubDomains
+x-frame-options: DENY
+x-content-type-options: nosniff
+referrer-policy: strict-origin-when-cross-origin
+
+
+--- curl -sI http://127.0.0.1:8080/login (expect 301 -> https://...:8443) ---
+HTTP/1.1 301 Moved Permanently
+Server: nginx
+Date: Fri, 18 Dec 2026 05:16:28 GMT
+Content-Type: text/html
+Content-Length: 162
+Connection: keep-alive
+Location: https://127.0.0.1:8443/login
+

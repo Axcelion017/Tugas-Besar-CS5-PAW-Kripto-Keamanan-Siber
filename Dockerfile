@@ -54,6 +54,7 @@ COPY --chown=node:node --from=builder /app/node_modules ./node_modules
 COPY --chown=node:node --from=builder /app/.next ./.next
 COPY --chown=node:node --from=builder /app/public ./public
 COPY --chown=node:node --from=builder /app/prisma ./prisma
+COPY --chown=node:node docker/ensure-migrations.mjs ./docker/ensure-migrations.mjs
 
 # Pengerasan Container: Jalankan proses aplikasi sebagai pengguna non-root 'node' (UID 1000)
 USER node
@@ -63,4 +64,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health || exit 1
 
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
+CMD ["sh", "-c", "node docker/ensure-migrations.mjs && exec node node_modules/next/dist/bin/next start -p 3000"]

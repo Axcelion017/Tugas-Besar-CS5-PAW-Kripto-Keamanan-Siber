@@ -1,17 +1,18 @@
 openapi: 3.1.0
 info:
   title: JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR
-  version: 0.3.7
+  version: 0.3.8
   summary: >-
-    Kontrak lengkap REST API v1 (35 Route Handlers) pada JagaMedis HIS mencakup Autentikasi Sesi Terpadu Better Auth,
-    Master Faskes & Dokter, Item Kepemilikan, Pengguna Admin DTO Minimal, Layanan Cuaca, Kunjungan & Triase,
-    Rekam Medis Zero-Knowledge AEAD+HKDF, Lampiran Citra Biner, Sync Outbox PWA, Profil Pasien & Keluarga,
-    Consent & Break-Glass IGD, Rujukan Lintas Faskes PostgreSQL, Verifikasi e-KYC/e-KYD, Audit SIEM, Tiket Kendala, dan OpenAPI JSON.
+    Kontrak lengkap REST API v1 (36 Route Handlers modular 1 metode HTTP = 1 berkas) pada JagaMedis HIS mencakup
+    Autentikasi Sesi Terpadu Better Auth, Master Faskes & Dokter, Katalog & Item Kepemilikan, Pengguna Admin DTO Minimal,
+    Layanan Cuaca, Kunjungan & Triase, Rekam Medis Zero-Knowledge AEAD+HKDF+Ed25519, Lampiran Citra Biner, Sync Outbox PWA,
+    Profil Pasien & Keluarga, Consent & Break-Glass IGD, Rujukan Lintas Faskes PostgreSQL bertanda tangan Ed25519,
+    Verifikasi e-KYC/e-KYD, Audit SIEM UTC, Tiket Kendala, dan OpenAPI JSON.
   description: >-
-    Spesifikasi OpenAPI 3.1.0 untuk seluruh 35 Route Handlers aktual di bawah `/api/v1/*` pada JagaMedis
-    (Next.js 16 App Router, Cache Components, Prisma 7 PostgreSQL 20 model, Better Auth 1.7.30, Zod v4, W3C Web Crypto).
+    Spesifikasi OpenAPI 3.1.0 untuk seluruh 36 Route Handlers aktual di bawah `/api/v1/*` pada JagaMedis
+    (Next.js 16 App Router, Cache Components, Prisma 7 PostgreSQL 21 model, Better Auth 1.7.30, Zod v4, W3C Web Crypto Ed25519).
     Seluruh respons galat mengikuti RFC 9457 (`application/problem+json`).
-    Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /faskes/{id}/doctors`, `GET /cuaca`,
+    Operasi baca publik (`GET /faskes`, `GET /faskes/{id}`, `GET /faskes/{id}/doctors`, `GET /items`, `GET /cuaca`,
     `GET /openapi.json`) dapat diakses tanpa sesi, sedangkan operasi terproteksi memerlukan cookie
     HTTP-Only `better-auth.session_token` bertanda tangan HMAC (TTL 4 jam) yang diverifikasi terhadap tabel PostgreSQL `sessions`.
   license:
@@ -1680,6 +1681,26 @@ paths:
           $ref: "#/components/responses/ConflictProblem"
         "500":
           $ref: "#/components/responses/InternalErrorProblem"
+
+  /items:
+    get:
+      tags:
+        - Faskes
+      summary: Pencarian katalog faskes publik tervalidasi Zod (?q= maks. 50 karakter)
+      operationId: searchPublicCatalogItems
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Kata kunci pencarian faskes aktif (maksimal 50 karakter).
+          schema:
+            type: string
+            maxLength: 50
+      responses:
+        "200":
+          description: Daftar item katalog faskes aktif berhasil diambil.
+        "422":
+          $ref: "#/components/responses/ValidationErrorProblem"
 
   /items/{id}:
     parameters:

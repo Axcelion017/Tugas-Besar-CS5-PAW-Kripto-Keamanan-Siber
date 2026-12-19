@@ -7,6 +7,7 @@ import type { EncryptedMedicalRecord } from "@/lib/db/mockData";
 import { getSingleMedicalRecordServerAction } from "@/lib/actions/clinical";
 import { createAuditLogServerAction } from "@/lib/actions/audit";
 import { PrintableMedicalResume } from "@/components/clinical/PrintableMedicalResume";
+import { SignatureVerificationBadge } from "@/components/clinical/SignatureVerificationBadge";
 import {
   CanonicalSoapPayload,
   decryptMedicalRecordPayload,
@@ -25,6 +26,10 @@ interface EnrichedRecordDetail extends EncryptedMedicalRecord {
   tindakanStaf?: string;
   faskesAlamat?: string;
   faskesKontak?: string;
+  signatureHex?: string | null;
+  signingKeyId?: string | null;
+  signedAt?: string | null;
+  signatureAlgorithm?: string | null;
 }
 
 export default function RecordDetailPage({
@@ -66,6 +71,10 @@ export default function RecordDetailPage({
             encryptedPayload: string;
             ivHex: string;
             hmacDigest: string;
+            signatureHex?: string | null;
+            signingKeyId?: string | null;
+            signedAt?: string | null;
+            signatureAlgorithm?: string | null;
             createdAt: string;
             version: number;
             addendumReason?: string | null;
@@ -103,6 +112,10 @@ export default function RecordDetailPage({
             encryptedPayload: r.encryptedPayload,
             ivHex: r.ivHex,
             hmacDigest: r.hmacDigest,
+            signatureHex: r.signatureHex ?? null,
+            signingKeyId: r.signingKeyId ?? null,
+            signedAt: r.signedAt ?? null,
+            signatureAlgorithm: r.signatureAlgorithm ?? null,
             timestamp: new Date(r.createdAt).toLocaleString("id-ID", {
               day: "numeric",
               month: "long",
@@ -410,6 +423,15 @@ export default function RecordDetailPage({
             • Algoritma: <span className="font-bold">AES-256-GCM + HMAC-SHA256 (Zero-Knowledge)</span>
           </p>
         </div>
+
+        <SignatureVerificationBadge
+          artifactType="MEDICAL_RECORD"
+          artifactId={record.recordId}
+          hasSignature={Boolean(record.signatureHex)}
+          signingKeyId={record.signingKeyId}
+          signatureAlgorithm={record.signatureAlgorithm}
+          signedAt={record.signedAt}
+        />
 
         {/* HASIL DEKRIPSI SOAPS LENGKAP UNTUK PASIEN */}
         {decryptedData ? (

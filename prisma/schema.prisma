@@ -99,6 +99,18 @@ enum AuditAction {
   BREAK_GLASS_ACCESS
   CHECK_IN_TRIAGE
   ASSIGN_DPJP
+  KEY_GENERATED
+  KEY_ROTATED
+  KEY_REVOKED
+  SIGNATURE_VERIFIED
+  SIGNATURE_INVALID
+}
+
+enum SigningKeyStatus {
+  ACTIVE
+  ROTATED
+  REVOKED
+  COMPROMISED
 }
 
 enum TicketCategory {
@@ -262,6 +274,7 @@ model Doctor {
   medicalRecords       MedicalRecord[]
   activeEncounters     ActiveEncounter[]
   issuedReferrals      Referral[]
+  signingKeys          DoctorSigningKey[]
 
   @@map("doctors")
 }
@@ -365,20 +378,26 @@ model MedicalRecord {
   addendumReason   String?  @map("addendum_reason") @db.Text
   vitalSignsTrend  Json?    @map("vital_signs_trend")
   claimStatus      String   @default("DRAFT") @map("claim_status") @db.VarChar(30)
-  isBreakGlass     Boolean  @default(false) @map("is_break_glass")
-  breakGlassReason String?  @map("break_glass_reason") @db.Text
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz
+  isBreakGlass       Boolean   @default(false) @map("is_break_glass")
+  breakGlassReason   String?   @map("break_glass_reason") @db.Text
+  signatureHex       String?   @map("signature_hex") @db.VarChar(128)
+  signingKeyId       String?   @map("signing_key_id") @db.VarChar(36)
+  signedAt           DateTime? @map("signed_at") @db.Timestamptz
+  signatureAlgorithm String?   @map("signature_algorithm") @db.VarChar(20)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz
 
-  patient       Patient         @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  doctor        Doctor          @relation(fields: [doctorId], references: [id], onDelete: Restrict)
-  faskes        Faskes          @relation(fields: [faskesId], references: [id], onDelete: Restrict)
-  appointment   Appointment?    @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
-  parentRecord  MedicalRecord?  @relation("MedicalRecordAddendum", fields: [parentRecordId], references: [id], onDelete: SetNull)
-  childAddenda  MedicalRecord[] @relation("MedicalRecordAddendum")
+  patient       Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  doctor        Doctor            @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  faskes        Faskes            @relation(fields: [faskesId], references: [id], onDelete: Restrict)
+  appointment   Appointment?      @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  parentRecord  MedicalRecord?    @relation("MedicalRecordAddendum", fields: [parentRecordId], references: [id], onDelete: SetNull)
+  signingKey    DoctorSigningKey? @relation(fields: [signingKeyId], references: [id], onDelete: Restrict)
+  childAddenda  MedicalRecord[]   @relation("MedicalRecordAddendum")
   medicalImages MedicalImage[]
 
   @@index([patientId, doctorId])
   @@index([parentRecordId])
+  @@index([signingKeyId])
   @@map("medical_records")
 }
 
@@ -585,18 +604,24 @@ model Referral {
   accessGrantId          String?         @map("access_grant_id") @db.VarChar(32)
   receivingAppointmentId String?         @map("receiving_appointment_id") @db.VarChar(32)
   notes                  String?         @db.Text
+  signatureHex           String?         @map("signature_hex") @db.VarChar(128)
+  signingKeyId           String?         @map("signing_key_id") @db.VarChar(36)
+  signedAt               DateTime?       @map("signed_at") @db.Timestamptz
+  signatureAlgorithm     String?         @map("signature_algorithm") @db.VarChar(20)
   validUntil             DateTime        @map("valid_until") @db.Timestamptz
   createdAt              DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt              DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
-  patient        Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  issuedByDoctor Doctor? @relation(fields: [issuedByDoctorId], references: [id], onDelete: SetNull)
-  sourceFaskes   Faskes  @relation("SourceFaskesReferrals", fields: [sourceFaskesId], references: [id], onDelete: Restrict)
-  targetFaskes   Faskes  @relation("TargetFaskesReferrals", fields: [targetFaskesId], references: [id], onDelete: Restrict)
+  patient        Patient           @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  issuedByDoctor Doctor?           @relation(fields: [issuedByDoctorId], references: [id], onDelete: SetNull)
+  sourceFaskes   Faskes            @relation("SourceFaskesReferrals", fields: [sourceFaskesId], references: [id], onDelete: Restrict)
+  targetFaskes   Faskes            @relation("TargetFaskesReferrals", fields: [targetFaskesId], references: [id], onDelete: Restrict)
+  signingKey     DoctorSigningKey? @relation(fields: [signingKeyId], references: [id], onDelete: Restrict)
 
   @@index([patientId, status])
   @@index([targetFaskesId, status])
   @@index([sourceFaskesId, status])
+  @@index([signingKeyId])
   @@map("referrals")
 }
 
@@ -639,4 +664,32 @@ model Verification {
 
   @@index([identifier])
   @@map("verifications")
+}
+
+// -----------------------------------------------------------------------------
+// 21. REGISTRI KUNCI TANDA TANGAN DIGITAL DOKTER ED25519 (DOCTOR_SIGNING_KEYS)
+// -----------------------------------------------------------------------------
+
+model DoctorSigningKey {
+  id                     String           @id @db.VarChar(36)
+  doctorId               String           @map("doctor_id") @db.VarChar(32)
+  algorithm              String           @default("Ed25519") @db.VarChar(20)
+  publicKeyPem           String           @map("public_key_pem") @db.Text
+  fingerprintSha256      String           @unique @map("fingerprint_sha256") @db.Char(64)
+  encryptedPrivateKeyHex String           @map("encrypted_private_key_hex") @db.Text
+  privateKeyIvHex        String           @map("private_key_iv_hex") @db.Char(24)
+  status                 SigningKeyStatus @default(ACTIVE)
+  version                Int              @default(1)
+  rotatedAt              DateTime?        @map("rotated_at") @db.Timestamptz
+  revokedAt              DateTime?        @map("revoked_at") @db.Timestamptz
+  compromisedAt          DateTime?        @map("compromised_at") @db.Timestamptz
+  revokeReason           String?          @map("revoke_reason") @db.Text
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  doctor         Doctor          @relation(fields: [doctorId], references: [id], onDelete: Restrict)
+  medicalRecords MedicalRecord[]
+  referrals      Referral[]
+
+  @@index([doctorId, status])
+  @@map("doctor_signing_keys")
 }

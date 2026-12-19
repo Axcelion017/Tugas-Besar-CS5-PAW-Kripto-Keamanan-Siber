@@ -153,4 +153,39 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
       .filter((item) => item.lines > 350);
     expect(oversized).toEqual([]);
   });
+
+  test("6. Tugas 3 Hygiene: Halaman praktikum tak terhubung dihapus, /nakes/kunci-digital terhubung, & 36 API v1 modular 1-metode-1-berkas", () => {
+    const removedPages = [
+      path.join(root, "app", "(auth)", "masuk", "page.tsx"),
+      path.join(root, "app", "(auth)", "daftar", "page.tsx"),
+      path.join(root, "app", "dasbor", "page.tsx"),
+      path.join(root, "app", "katalog", "[id]", "page.tsx"),
+    ];
+    for (const p of removedPages) {
+      expect(fs.existsSync(p)).toBe(false);
+    }
+
+    // Pastikan modul layanan & action yang diuji tetap dipertahankan
+    expect(fs.existsSync(path.join(root, "app", "dasbor", "actions.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "lib", "layanan", "katalog-item.ts"))).toBe(true);
+
+    // Pastikan /nakes/kunci-digital terhubung di RoleNav & /beranda di top navbar
+    const navSrc = fs.readFileSync(path.join(root, "components", "shared", "RoleNav.tsx"), "utf-8");
+    expect(navSrc).toContain("/nakes/kunci-digital");
+    const dashLayoutSrc = fs.readFileSync(
+      path.join(root, "app", "(dashboard)", "layout.tsx"),
+      "utf-8"
+    );
+    expect(dashLayoutSrc).toContain('href="/beranda"');
+
+    // Pastikan seluruh 36 route /api/v1/* adalah thin re-export ke lib/api/handlers/
+    const v1RouteFiles = walkSourceFiles(path.join(root, "app", "api", "v1")).filter((f) =>
+      f.endsWith("route.ts")
+    );
+    expect(v1RouteFiles.length).toBe(36);
+    for (const routeFile of v1RouteFiles) {
+      const src = fs.readFileSync(routeFile, "utf-8");
+      expect(src).toContain("@/lib/api/handlers/");
+    }
+  });
 });

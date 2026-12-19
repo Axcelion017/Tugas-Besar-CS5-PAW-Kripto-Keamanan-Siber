@@ -22,6 +22,21 @@ Pengujian dijalankan pada berkas `tests/crypto.test.ts` menggunakan runtime nati
 | **UJI-10** | Keamanan | Verifikasi HMAC Web Crypto `crypto.subtle.verify("HMAC", ...)` | Spy pada `globalThis.crypto.subtle.verify` saat `verifyHMAC` & `verifyHMACBytes` | Terbukti memakai verifikasi *constant-time* Web Crypto | `crypto.subtle.verify` terpanggil dengan algoritma `"HMAC"` | **LULUS (PASS)** |
 | **UJI-11** | Negatif/Keamanan | Pemisahan Kunci Konsisten Tanpa Fallback `legacy-aes` | Payload dienkripsi memakai master key mentah tanpa HKDF | `decryptMedicalRecordPayload()` menolak (*Fail-Closed*) | Payload non-HKDF ditolak keras; 0 fallback kunci mentah | **LULUS (PASS)** |
 
+### 1.1 Matriks Uji Kriptografi Kunci Publik `Ed25519` & Siklus Hidup Kunci (`tests/public-key-crypto.test.ts` — 8 Skenario)
+
+Pengujian dijalankan pada `tests/public-key-crypto.test.ts` (`npx vitest run tests/public-key-crypto.test.ts` — **8/8 lulus**):
+
+| ID Uji | Kategori | Skenario Uji | Ekspektasi | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **A3-1** | Positif | Pembangkitan `Ed25519`, penandatanganan RME kanonikal, & verifikasi + SHA-256 fingerprint | Tanda tangan 64 byte (128 hex) valid (`true`) & fingerprint 64 hex cocok | **LULUS (PASS)** |
+| **A3-2** | Negatif | Modifikasi 1 karakter payload Rujukan/RME | `verifyEd25519()` menolak (`false`, Fail-Closed) | **LULUS (PASS)** |
+| **A3-3** | Negatif | Verifikasi tanda tangan Dokter A memakai kunci publik Dokter B | `verifyEd25519()` menolak (`false`) | **LULUS (PASS)** |
+| **A3-4** | Negatif/Batas | Tanda tangan bit-flip, non-hex, panjang salah, prefiks `0x`, atau PEM rusak | Ditolak (`false`) tanpa crash/throw | **LULUS (PASS)** |
+| **B4-1** | Key Wrapping | `wrapPrivateKeyWithKek` / `unwrapPrivateKeyWithKek` (KEK benar vs KEK salah vs AAD dokter salah) | KEK+AAD cocok berhasil; KEK salah atau AAD cross-doctor ditolak (`rejects.toThrow()`) | **LULUS (PASS)** |
+| **B4-2** | Rotasi Kunci | Kontinuitas historis (`signedAt <= rotatedAt` pada kunci `ROTATED` v1 + kunci `ACTIVE` v2) | Keduanya sah (`VERIFIED_HISTORICAL_ROTATED` & `VERIFIED_ACTIVE`) | **LULUS (PASS)** |
+| **B4-3** | Negatif Rotasi | Tanda tangan pasca-rotasi (`signedAt > rotatedAt`) pada kunci `ROTATED` | Ditolak (`REJECTED_POST_ROTATION`) | **LULUS (PASS)** |
+| **B4-4** | Pencabutan & Kompromi | Kunci `REVOKED` & `COMPROMISED` (`signedAt >= compromisedAt` vs `signedAt < compromisedAt`) | `REVOKED` & pasca-kompromi ditolak; pra-kompromi terklasifikasi `VERIFIED_PRE_COMPROMISE` | **LULUS (PASS)** |
+
 ---
 
 ## 2. Matriks Pengujian Validasi Formulir Tipe Aman (Zod v4 Vitest)

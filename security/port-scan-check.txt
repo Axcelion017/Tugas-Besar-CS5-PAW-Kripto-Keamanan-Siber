@@ -1,0 +1,18 @@
+# Port Exposure Check (2026-12-18T05:16:28Z)
+Starting Nmap 7.993 ( https://nmap.org ) at 2026-12-18 12:16 +0700
+Nmap scan report for localhost (127.0.0.1)
+Host is up (0.000088s latency).
+
+PORT     STATE  SERVICE
+3000/tcp closed ppp
+5432/tcp closed postgresql
+8080/tcp open   http-proxy
+8443/tcp open   https-alt
+
+Nmap done: 1 IP address (1 host up) scanned in 0.04 seconds
+
+# Docker Compose Published Ports Verification (app:3000 & db:5432 harus internal only)
+SERVICE   STATE     PORTS
+app       running   3000/tcp
+db        running   5432/tcp
+gateway   running   127.0.0.1:8080->8080/tcp, 127.0.0.1:8443->8443/tcp

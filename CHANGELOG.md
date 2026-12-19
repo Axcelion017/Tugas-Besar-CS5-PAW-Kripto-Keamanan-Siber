@@ -4,6 +4,23 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [v0.3.8] - 2026-12-17 — Tugas 3 Terpadu (PAW `v0.3`, Kriptografi `Ed25519` `v0.3`, & KKS `sec-0.3`)
+
+### Pembersihan UI Tak Terhubung & Modularisasi REST API v1 (`1 Metode HTTP = 1 Berkas`)
+- **Pembersihan Halaman Praktikum Tak Terhubung**: Menghapus 4 halaman UI praktikum yang tidak terhubung dengan alur utama (`app/(auth)/masuk/`, `app/(auth)/daftar/`, `app/dasbor/{page,form-buat-item,form-hapus-item}.tsx`, `app/katalog/[id]/page.tsx`) sembari mempertahankan `app/dasbor/actions.ts` dan `lib/layanan/katalog-item.ts` agar uji & endpoint API tetap utuh; menyatukan seluruh redirect ke `/login` dan `/beranda`, serta menambahkan tautan `"Ikhtisar Sistem"` (`/beranda`) pada top bar `app/(dashboard)/layout.tsx`.
+- **Modularisasi 36 Route Handler `/api/v1/*` (60 Metode HTTP)**: Memisahkan seluruh 60 handler metode HTTP ke berkas spesifik di `lib/api/handlers/{auth,faskes,appointments,medical-records,patients,access-grants,referrals,verifications,trouble-tickets,items,system}/` (masing-masing berpelindung `import "server-only"`), dengan `app/api/v1/**/route.ts` menjadi thin re-export. Menyinkronkan `/items` ke OpenAPI 3.1 (`lib/api/openapi-spec.ts` & `docs/api/openapi.yaml`).
+
+### Kriptografi Tugas 3 (`Opsi K1`) — Tanda Tangan Digital `Ed25519` & Siklus Hidup Kunci
+- **Primitif `Ed25519` & Key Wrapping (`lib/crypto/signature.ts`)**: Implementasi isomorfik W3C Web Crypto `Ed25519` (RFC 8032 / NIST FIPS 186-5), fingerprint `SHA-256` SPKI, pembungkusan kunci privat `HKDF-SHA256` + `AES-256-GCM` + `AAD` (`SIGNING_KEY_WRAP_SECRET`), serialisasi kanonikal deterministik RME & Rujukan, serta verifikasi ketat Fail-Closed.
+- **Skema Database (`21` Model & `17` Enum)**: Menambahkan `model DoctorSigningKey` (`doctor_signing_keys`), `enum SigningKeyStatus`, 5 nilai baru `AuditAction` (`KEY_GENERATED`, `KEY_ROTATED`, `KEY_REVOKED`, `SIGNATURE_VERIFIED`, `SIGNATURE_INVALID`), dan 4 kolom tanda tangan pada `MedicalRecord` & `Referral` melalui migrasi `20261217140000_add_ed25519_doctor_signing_keys` + seeding kunci & tanda tangan di `prisma/seed.ts`.
+- **Fitur, UI, Uji & Dokumen**: Menambahkan `features/keys/{key-policy,key-dto,signing-service,key-lifecycle-actions,verify-actions,DoctorKeyManagerClient}.ts(x)` (semua `<= 350` LOC), halaman terhubung `/nakes/kunci-digital` pada `RoleNav.tsx`, badge verifikasi tanda tangan pada RME & Rujukan (`SignatureVerificationBadge.tsx`), registri kunci publik e-KYD di `/admin/verifikasi-kyd`, `tests/public-key-crypto.test.ts` (8/8 lulus), `docs/cryptography/Tugas3/RANCANGAN_TUGAS3_KRIPTO.md`, dan `ADR-25`/`ADR-26` di `KEPUTUSAN.md`.
+
+### KKS Tugas 3 (`Opsi S1` — `sec-0.3`) & Laporan Keamanan PAW
+- **TLS 1.2/1.3 + HSTS & Skrip Operasional**: Memperbarui `docker/nginx-unprivileged.conf` (port `8443 ssl`, TLS 1.2/1.3, HSTS, redirect `8080 -> 8443`, UTC JSON access log) dan `docker-compose.yml` (tetap non-root, `cap_drop: ALL`, `app`/`db` tanpa `ports:`), menambahkan `scripts/{generate-local-tls,backup-restore-test,collect-kks-tugas3-evidence}.sh`, dan memperbaiki cek VM `Running` pada `scripts/verify-hardening.sh`.
+- **SIEM UTC Emitter, Deteksi & IR**: Menambahkan `lib/audit/siem-emitter.ts` (JSON UTC dengan redaksi rahasia), mesin evaluasi deteksi `security/detection/{rules.json,sample-events.jsonl,evaluate-logs.mjs,simulate-attacks.sh}` (`TP=4`, `FP: 2 -> 0`, `Precision=100%`), dokumen `security/{firewall-rules,data-classification,secrets,backup-restore,alerts-analysis,bcp,tabletop-report}.md`, 3 playbook `security/playbooks/PB-01..03.md`, `docs/KKS/Tugas3/LaporanTugas3_KKS.md`, serta perluasan lengkap `docs/keamanan.md` (PAW Tugas 3).
+
+---
+
 ## [v0.3.7] - 2026-12-11 — Unifikasi Penuh Autentikasi ke Better Auth `1.7.30` (`feature/changingAuthFramework`)
 
 ### Konsolidasi Mesin Autentikasi Tunggal (*Single Source of Truth*)

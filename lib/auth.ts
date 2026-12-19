@@ -5,8 +5,34 @@ import { nextCookies } from "better-auth/next-js";
 import { prisma } from "@/lib/db/prisma";
 
 const CLINICAL_SESSION_TTL_SECONDS = 60 * 60 * 4; // 4 jam (NIST SP 800-63B & ISO 27799)
+const IS_NEXT_BUILD_PHASE = process.env.NEXT_PHASE === "phase-production-build";
+
+const DEFAULT_TRUSTED_ORIGINS = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+  "https://localhost:8443",
+  "https://127.0.0.1:8443",
+];
+
+const configuredBaseUrl = process.env.BETTER_AUTH_URL?.trim();
+const trustedOrigins = Array.from(
+  new Set(
+    configuredBaseUrl
+      ? [...DEFAULT_TRUSTED_ORIGINS, configuredBaseUrl]
+      : DEFAULT_TRUSTED_ORIGINS
+  )
+);
 
 export const auth = betterAuth({
+  baseURL: configuredBaseUrl || "http://localhost:3000",
+  secret:
+    process.env.BETTER_AUTH_SECRET ||
+    (IS_NEXT_BUILD_PHASE
+      ? "jagamedis-next-build-phase-placeholder-not-used-at-runtime"
+      : undefined),
+  trustedOrigins,
   database: prismaAdapter(prisma, {
     provider: "postgresql",
   }),

@@ -21,9 +21,9 @@ export function getOpenApiV1Spec() {
     openapi: "3.1.0",
     info: {
       title: "JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR",
-      version: "0.3.7",
+      version: "0.3.8",
       summary:
-        "Spesifikasi OpenAPI 3.1.0 lengkap untuk 35 Route Handlers REST API v1 JagaMedis berstandar RFC 9457 (Problem Details), Better Auth terpadu (better-auth.session_token), 4-Role RBAC + Anti-IDOR kepemilikan, dan Kriptografi AEAD+HKDF+Web Crypto HMAC.",
+        "Spesifikasi OpenAPI 3.1.0 lengkap untuk 36 Route Handlers REST API v1 JagaMedis (dimodularisasi 1 metode HTTP = 1 berkas di lib/api/handlers/) berstandar RFC 9457, Better Auth terpadu, 4-Role RBAC + Anti-IDOR, Kriptografi AEAD+HKDF+Web Crypto HMAC, dan Tanda Tangan Digital Ed25519.",
       license: { name: "MIT", identifier: "MIT" },
     },
     servers: [
@@ -241,9 +241,9 @@ export function getOpenApiV1Spec() {
         get: {
           tags: ["MedicalRecords"],
           operationId: "getMedicalRecordById",
-          summary: "Detail rekam medis terenkripsi (Anti-BOLA)",
+          summary: "Detail rekam medis terenkripsi beserta status verifikasi tanda tangan Ed25519 (Anti-BOLA)",
           security: authSec,
-          responses: { "200": { description: "Detail rekam medis." }, "400": err400, "401": err401, "403": err403, "404": err404, "500": err500 },
+          responses: { "200": { description: "Detail rekam medis beserta signatureVerification Ed25519 (jika tertandatangani)." }, "400": err400, "401": err401, "403": err403, "404": err404, "500": err500 },
         },
         put: {
           tags: ["MedicalRecords"],
@@ -409,9 +409,9 @@ export function getOpenApiV1Spec() {
         get: {
           tags: ["Referrals"],
           operationId: "getReferralById",
-          summary: "Detail surat rujukan lintas faskes (Anti-BOLA)",
+          summary: "Detail surat rujukan lintas faskes beserta verifikasi tanda tangan Ed25519 (Anti-BOLA)",
           security: authSec,
-          responses: { "200": { description: "Detail rujukan." }, "400": err400, "401": err401, "403": err403, "404": err404, "500": err500 },
+          responses: { "200": { description: "Detail rujukan beserta signatureVerification Ed25519." }, "400": err400, "401": err401, "403": err403, "404": err404, "500": err500 },
         },
         patch: {
           tags: ["Referrals"],
@@ -506,6 +506,17 @@ export function getOpenApiV1Spec() {
           summary: "Hapus tiket berstatus OPEN",
           security: authSec,
           responses: { "204": { description: "Tiket dihapus." }, "400": err400, "401": err401, "403": err403, "404": err404, "409": err409, "500": err500 },
+        },
+      },
+      "/items": {
+        get: {
+          tags: ["Faskes"],
+          operationId: "searchPublicCatalogItems",
+          summary: "Pencarian katalog faskes publik tervalidasi Zod (?q= maksimal 50 karakter)",
+          responses: {
+            "200": { description: "Daftar item katalog faskes aktif." },
+            "422": err422,
+          },
         },
       },
       "/items/{id}": {

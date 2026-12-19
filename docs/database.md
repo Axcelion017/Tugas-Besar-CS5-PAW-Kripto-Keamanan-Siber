@@ -1,12 +1,12 @@
-# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.7`)
+# Spesifikasi Basis Data Terpadu — JagaMedis (`v0.3.8`)
 
-Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **20 model relasional & 16 enum** aktif di PostgreSQL 17 + Prisma 7 + Better Auth `1.7.30` terpadu. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
+Dokumen ini mendokumentasikan perancangan basis data relasional sistem **JagaMedis** (sebelumnya Resilio-Health — *Hospital Information System* berbasis *Zero-Trust*, Kriptografi *Client-Side*, dan *Offline-First* PWA) dengan **21 model relasional & 17 enum** aktif di PostgreSQL 17 + Prisma 7 + Better Auth `1.7.30` terpadu + Registri Kunci Tanda Tangan Digital `Ed25519`. Dokumen ini memuat identifikasi entitas bisnis, pemetaan relasi antar-entitas, penentuan *Primary Key* dan *Foreign Key*, rancangan model data berjenjang (**CDM**, **LDM**, dan **PDM**), skrip DDL SQL PostgreSQL siap eksekusi, serta Kamus Data (*Data Dictionary*) lengkap.
 
 ---
 
 ## 1. Identifikasi Entitas Sistem
 
-Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **20 entitas** (dan **16 enum**) yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), autentikasi & sesi terpadu Better Auth, kepemilikan faskes (`pemilik_id`), rujukan digital lintas faskes, serta arsitektur keamanan *Zero-Knowledge*:
+Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **21 entitas** (dan **17 enum**) yang mendukung 4 peran pengguna (*Pasien*, *Staf Nakes Triase & Admisi*, *Dokter DPJP*, dan *Admin Regulator Kemenkes*), kepatuhan regulasi (UU PDP No. 27/2022 & Permenkes No. 24/2022), autentikasi & sesi terpadu Better Auth, kepemilikan faskes (`pemilik_id`), rujukan digital lintas faskes, tanda tangan digital asimetris `Ed25519`, serta arsitektur keamanan *Zero-Knowledge*:
 
 1. **`User` (`users`)**: Entitas induk autentikasi dan kredensial akses seluruh pengguna sistem (Pasien, Nakes, Staf, Admin).
 2. **`Faskes` (`faskes`)**: Entitas master data Fasilitas Pelayanan Kesehatan (Rumah Sakit, Klinik Pratama, Puskesmas) beserta status isolasi siber (*Kill-Switch*).
@@ -28,6 +28,7 @@ Sistem JagaMedis (sebelumnya Resilio-Health) membagi struktur data ke dalam **20
 18. **`Referral` (`referrals`)** *(ditambahkan pada `v0.3.6` — migrasi `20261210070000_add_referrals_table`, beserta enum `ReferralUrgency` & `ReferralStatus`)*: Entitas surat rujukan digital lintas faskes yang menggantikan penyimpanan `localStorage` lama pada `/staf/rujukan` dan `/nakes/rujukan`. Mengikat pasien, faskes asal, faskes tujuan, dokter perujuk, dan berkas rekam medis pendukung dengan transisi status `ISSUED -> ACCEPTED -> COMPLETED` (atau `CANCELLED`) serta *auto-consent* faskes tujuan.
 19. **`Account` (`accounts`)** *(ditambahkan pada `v0.3.7` — migrasi `20261211100000_unify_better_auth`)*: Entitas kredensial dan akun provider Better Auth (`provider_id = "credential"`, `password` Bcrypt `$2b$10$`) yang terikat ke `users.id` (`onDelete: Cascade`).
 20. **`Verification` (`verifications`)** *(ditambahkan pada `v0.3.7` — migrasi `20261211100000_unify_better_auth`)*: Entitas token verifikasi berbatas waktu Better Auth (siap untuk verifikasi email, reset kata sandi, dan MFA Email OTP pada `P-08b`).
+21. **`DoctorSigningKey` (`doctor_signing_keys`)** *(ditambahkan pada `v0.3.8` — migrasi `20261217140000_add_ed25519_doctor_signing_keys`, beserta enum `SigningKeyStatus` & 4 kolom tanda tangan `signature_hex`, `signing_key_id`, `signed_at`, `signature_algorithm` pada `medical_records` & `referrals`)*: Registri kunci tanda tangan digital asimetris `Ed25519` per dokter (kunci publik SPKI PEM, `fingerprint_sha256` unik, kunci privat PKCS#8 terbungkus `HKDF + AES-256-GCM + AAD`, serta status siklus hidup `ACTIVE`/`ROTATED`/`REVOKED`/`COMPROMISED` dengan `onDelete: Restrict`).
 
 ---
 
