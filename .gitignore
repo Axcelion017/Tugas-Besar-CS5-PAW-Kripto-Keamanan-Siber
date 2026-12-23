@@ -12,6 +12,11 @@
 
 # testing
 /coverage
+coverage/
+.vitest/
+test-results/
+playwright-report/
+playwright/.auth/
 
 # next.js
 /.next/
@@ -35,6 +40,7 @@ yarn-error.log*
 .env*.local
 .env.test
 !.env.example
+!.env.test.example
 
 # vercel
 .vercel

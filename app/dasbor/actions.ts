@@ -2,41 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { z } from "zod";
 import { ambilSesi } from "@/lib/dal";
 import { boleh } from "@/lib/otorisasi";
 import { buatItemMilik, hapusItemMilik } from "@/lib/layanan/item";
-import { FaskesIdSchema, FaskesTypeEnum } from "@/lib/validations/api/faskes-appointments";
+import { FaskesIdSchema } from "@/lib/validations/api/faskes-appointments";
+import { SkemaBuatItem } from "@/lib/validations/item";
 
 export type ItemActionState = {
   error?: string;
   success?: string;
   fieldErrors?: Partial<Record<"nama" | "tipe" | "alamat" | "kota" | "kontak", string>>;
 };
-
-const SkemaBuatItem = z.object({
-  nama: z
-    .string({ message: "Nama faskes wajib diisi." })
-    .trim()
-    .min(3, { message: "Nama faskes minimal 3 karakter." })
-    .max(150, { message: "Nama faskes maksimal 150 karakter." }),
-  tipe: FaskesTypeEnum.default("KLINIK_PRATAMA"),
-  alamat: z
-    .string({ message: "Alamat wajib diisi." })
-    .trim()
-    .min(5, { message: "Alamat minimal 5 karakter." })
-    .max(500, { message: "Alamat maksimal 500 karakter." }),
-  kota: z
-    .string({ message: "Kota wajib diisi." })
-    .trim()
-    .min(2, { message: "Kota minimal 2 karakter." })
-    .max(100, { message: "Kota maksimal 100 karakter." }),
-  kontak: z
-    .string({ message: "Kontak wajib diisi." })
-    .trim()
-    .min(6, { message: "Kontak minimal 6 karakter." })
-    .max(50, { message: "Kontak maksimal 50 karakter." }),
-});
 
 export async function buatItem(
   _prevState: ItemActionState,
@@ -51,7 +27,18 @@ export async function buatItem(
     return { error: "Anda tidak memiliki izin untuk membuat item." };
   }
 
-  const parsed = SkemaBuatItem.safeParse(Object.fromEntries(formData));
+  const rawTipe = formData.get("tipe");
+  const payload: Record<string, unknown> = {
+    nama: formData.get("nama"),
+    alamat: formData.get("alamat"),
+    kota: formData.get("kota"),
+    kontak: formData.get("kontak"),
+  };
+  if (rawTipe !== null && rawTipe !== "") {
+    payload.tipe = rawTipe;
+  }
+
+  const parsed = SkemaBuatItem.safeParse(payload);
   if (!parsed.success) {
     const fieldErrors: ItemActionState["fieldErrors"] = {};
     for (const issue of parsed.error.issues) {
