@@ -1,8 +1,7 @@
 import "server-only";
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/db/prisma";
 import { ambilSesi } from "@/lib/dal";
-import { cakupanItem } from "@/lib/otorisasi";
+import { ambilItemMilik } from "@/lib/layanan/item";
 import {
   jsonOk,
   prismaErrorToProblem,
@@ -33,24 +32,7 @@ export async function handleGetItem(request: NextRequest, context: ItemRoutePara
   if (!validId.ok) return validId.response;
 
   try {
-    const item = await prisma.faskes.findFirst({
-      where: {
-        id: validId.id,
-        ...cakupanItem(pengguna),
-      },
-      select: {
-        id: true,
-        kodeFaskes: true,
-        nama: true,
-        tipe: true,
-        alamat: true,
-        kota: true,
-        kontak: true,
-        status: true,
-        pemilikId: true,
-        createdAt: true,
-      },
-    });
+    const item = await ambilItemMilik(pengguna, validId.id);
 
     if (!item) {
       return problemResponse({

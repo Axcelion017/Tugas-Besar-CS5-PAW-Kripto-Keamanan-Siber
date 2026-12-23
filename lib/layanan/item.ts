@@ -34,6 +34,27 @@ export async function daftarItemMilik(p: Pengguna) {
   });
 }
 
+export async function ambilItemMilik(p: Pengguna, id: string) {
+  return prisma.faskes.findFirst({
+    where: {
+      id,
+      ...cakupanItem(p),
+    },
+    select: {
+      id: true,
+      kodeFaskes: true,
+      nama: true,
+      tipe: true,
+      alamat: true,
+      kota: true,
+      kontak: true,
+      status: true,
+      pemilikId: true,
+      createdAt: true,
+    },
+  });
+}
+
 export async function hapusItemMilik(p: Pengguna, id: string) {
   return prisma.faskes.deleteMany({
     where: {
