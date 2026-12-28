@@ -8,7 +8,7 @@ import {
 } from "@/lib/layanan/item";
 import { bersihkanDb, buatAkunUji, buatItemUji, type AkunUji } from "@/tests/fixture";
 
-describe("Integrasi DAL lib/layanan/item.ts pada produk_uji (PostgreSQL)", () => {
+describe("Integrasi DAL lib/layanan/item.ts pada produk_test (PostgreSQL)", () => {
   let pengguna1: AkunUji;
   let pengguna2: AkunUji;
   let admin: AkunUji;

@@ -14,7 +14,7 @@ async function hitungFaskesDiDbUji(kodeFaskes?: string): Promise<number> {
     throw new Error("DATABASE_URL tidak tersedia di lingkungan E2E.");
   }
   const dbName = new URL(connectionString).pathname.replace(/^\//, "");
-  if (!dbName.includes("_uji")) {
+  if (dbName !== "produk_test" && !dbName.endsWith("_test")) {
     throw new Error(`Akses DB E2E ditolak untuk basis data non-uji: ${dbName}`);
   }
 

@@ -22,9 +22,9 @@ try {
   process.exit(1);
 }
 
-if (!dbName || !dbName.includes("_uji")) {
+if (!dbName || (dbName !== "produk_test" && !dbName.endsWith("_test"))) {
   console.error(
-    "GAGAL: Nama basis data pada DATABASE_URL wajib memuat '_uji'. Reset/seed dibatalkan untuk melindungi basis data pengembangan."
+    "GAGAL: Nama basis data pada DATABASE_URL wajib 'produk_test' (atau berakhiran '_test'). Reset/seed dibatalkan untuk melindungi basis data pengembangan."
   );
   process.exit(1);
 }
