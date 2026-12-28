@@ -15,9 +15,9 @@ function pastikanBasisDataUji(): string {
     throw new Error("seed-uji: Format DATABASE_URL tidak valid.");
   }
 
-  if (!dbName.includes("_uji")) {
+  if (dbName !== "produk_test" && !dbName.endsWith("_test")) {
     throw new Error(
-      `seed-uji menolak berjalan: basis data '${dbName}' tidak memuat '_uji'.`
+      `seed-uji menolak berjalan: basis data '${dbName}' wajib 'produk_test' (atau berakhiran '_test').`
     );
   }
 
@@ -83,7 +83,7 @@ async function main() {
 
   const passwordHash = await bcrypt.hash(sandi, 10);
 
-  // Bersihkan sisa data integrasi/E2E sebelumnya pada basis data *_uji agar idempoten
+  // Bersihkan sisa data integrasi/E2E sebelumnya pada basis data produk_test agar idempoten
   await prisma.securityAuditLog.deleteMany();
   await prisma.medicalImage.deleteMany();
   await prisma.medicalRecord.deleteMany();

@@ -22,9 +22,9 @@ function pastikanBasisDataUji(konteks: string): void {
     throw new Error(`${konteks}: Format DATABASE_URL tidak valid.`);
   }
 
-  if (!dbName.includes("_uji")) {
+  if (dbName !== "produk_test" && !dbName.endsWith("_test")) {
     throw new Error(
-      `${konteks}: Operasi ditolak karena basis data '${dbName}' tidak memuat '_uji'.`
+      `${konteks}: Operasi ditolak karena basis data '${dbName}' wajib 'produk_test' (atau berakhiran '_test').`
     );
   }
 }
