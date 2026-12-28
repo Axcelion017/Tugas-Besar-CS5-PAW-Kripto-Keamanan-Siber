@@ -4,6 +4,20 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-29 — Fase 2 Final Project `v1.0`: Kunci `docs/kebutuhan.md`, `docs/arsitektur.md`, `ATTRIBUTION.md`, & OpenAPI `1.0.0` (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Mengunci spesifikasi kebutuhan & kriteria penerimaan terukur (`docs/kebutuhan.md`) sebelum Fase Evaluasi (PAW F1), memutakhirkan arsitektur & kontrak integrasi 3 mata kuliah (`docs/arsitektur.md`), membuat `ATTRIBUTION.md` lengkap di root repositori, serta menaikkan OpenAPI 3.1 ke `1.0.0` dan meregenerasi `docs/api/index.html`.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `docs/kebutuhan.md` (baru — `K-01..K-25`), `docs/arsitektur.md` (baru — topologi pasca-Fase 0/1 & `INT-01..06`), `ATTRIBUTION.md` (baru di root).
+  - `lib/api/openapi/meta.ts` (`version: "1.0.0"`), `docs/api/openapi.yaml` (`version: 1.0.0`), `docs/api/index.html` (regenerasi Redocly `357 KiB`), `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - `npx @redocly/cli lint docs/api/openapi.yaml` (`0` error), `npx @redocly/cli build-docs` (`docs/api/index.html` `357 KiB`), `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `gitleaks dir` (`0` kebocoran), `npm run test:kripto` (**28/28**), `npm run test:run` (**48/48**), `npm run test:legacy` (**161/161** — total **209/209 tes lulus**), dan `npm run build` (**60/60 halaman lulus**).
+
+---
+
 ## 2026-12-29 — Fase 1 Final Project `v1.0`: CI/CD GitHub Actions, Docker Hardening, Evaluasi Kripto (`H1`), E2E HIS, & Kesiapan `D1` (`final-project/v1.0`)
 
 - **Tool**: Google Antigravity (Gemini Models)

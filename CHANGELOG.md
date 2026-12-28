@@ -4,6 +4,19 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [final-project/v1.0 — Fase 2] - 2026-12-29 — Penguncian Dokumen Kebutuhan, Arsitektur, Atribusi, & OpenAPI `1.0.0`
+
+### Dokumentasi Kontrak & Rilis
+- **`docs/kebutuhan.md` (PAW F1)**: Mengunci 25 kebutuhan fungsional & non-fungsional bernomor (`K-01` s.d. `K-25`) lintas 4 peran, kriptografi, keamanan, API, dan kualitas web lengkap dengan prioritas (`Must`/`Should`), kriteria penerimaan terukur, dan metode verifikasi sebelum fase evaluasi dimulai.
+- **`docs/arsitektur.md` (PAW F3)**: Mendokumentasikan topologi arsitektur final pasca-`R1.5 + Opsi 1` & Fase 1 (`app/`, 12 domain `features/`, `components/`, `lib/` 3-tier boundary, 60 handler API v1, CI/CD 4 job, topologi ganda Vercel+Neon `D1` & Docker non-root) beserta 6 kontrak antarmuka eksplisit Web <-> Kriptografi <-> KKS (`INT-01..06`).
+- **`ATTRIBUTION.md` (Root — PAW F8 & Kriptografi F7)**: Menyusun atribusi lengkap karya orisinal (Michael Alexander Newton, NIM `105224017`), seluruh `dependencies` & `devDependencies` beserta lisensinya, alat keamanan/CI, layanan eksternal Open-Meteo & Google Font Montserrat, serta standar acuan regulasi/kriptografi/usability.
+- **OpenAPI `1.0.0` & `docs/api/index.html`**: Menaikkan versi spesifikasi OpenAPI 3.1 pada `lib/api/openapi/meta.ts` & `docs/api/openapi.yaml` ke `1.0.0` dan meregenerasi `docs/api/index.html` via `@redocly/cli build-docs` (`357 KiB`, `0` error lint).
+
+### Verifikasi
+- `@redocly/cli lint docs/api/openapi.yaml`: `0` error; `docs/api/index.html`: regenerated (`357 KiB`); `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` pada berkas baru: `0` kebocoran; `npm run test:kripto`: **28/28**; `npm run test:run` + `test:legacy`: **209/209 tes lulus**; `npm run build`: **60/60 halaman lulus**.
+
+---
+
 ## [final-project/v1.0 — Fase 1] - 2026-12-29 — CI/CD GitHub Actions, Docker Hardening, Evaluasi Kripto (`H1`), E2E HIS, & Kesiapan `D1` (Vercel)
 
 ### Penguatan DevSecOps, Evaluasi Kriptografi & Deployment

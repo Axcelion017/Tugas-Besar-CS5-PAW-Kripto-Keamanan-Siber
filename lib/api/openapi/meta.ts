@@ -17,7 +17,7 @@ export const OPENAPI_REFS = {
 
 export const OPENAPI_INFO = {
   title: "JagaMedis REST API v1 — Hospital Information System & Zero-Knowledge EHR",
-  version: "0.3.8",
+  version: "1.0.0",
   summary:
     "Spesifikasi OpenAPI 3.1.0 lengkap untuk 36 Route Handlers REST API v1 JagaMedis (dimodularisasi 1 metode HTTP = 1 berkas di lib/api/handlers/) berstandar RFC 9457, Better Auth terpadu, 4-Role RBAC + Anti-IDOR, Kriptografi AEAD+HKDF+Web Crypto HMAC, dan Tanda Tangan Digital Ed25519.",
   license: { name: "MIT", identifier: "MIT" },
