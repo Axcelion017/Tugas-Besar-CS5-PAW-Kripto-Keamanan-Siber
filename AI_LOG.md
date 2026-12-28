@@ -4,6 +4,21 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2026-12-28 — Triase PR Dependabot & Pembaruan Dependensi Terverifikasi (`chore/dependencies`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `chore/dependencies`
+- **Tujuan**:
+  1. Meninjau 5 PR Dependabot terbuka (`#36`–`#40`) dan memilah pembaruan keamanan/patch aman vs pembaruan berisiko *breaking* agar diterapkan secara terkendali oleh pengembang.
+  2. Mendokumentasikan analisis teknis per paket (termasuk alasan penolakan `react-dom@19.3.1` tunggal dan penundaan `typescript@7.1.2`) beserta bukti pengujian terminal nyata.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `package.json` & `package-lock.json` (dieksekusi manual oleh pengguna: `next@^16.5.3`, `eslint-config-next@^16.5.3`, `better-auth@^1.7.31`, `vite@^8.4.4`).
+  - `docs/perubahan/dependencies-2026-12-28.md` (baru — analisis lengkap per paket & bukti verifikasi), `docs/perubahan/README.md`, `CHANGELOG.md`, `README.md`, `AGENTS.md`, & `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - Diverifikasi langsung pada terminal pengguna: `npm audit --omit=dev` (`0` vulnerabilities), `npm run lint` (`0` error/warning), `npx tsc --noEmit` (`0` error), `npm run test:run` (`6/6` berkas, `48/48` tes lulus), dan `npm run build` (`Next.js 16.5.3`, `60/60` halaman lulus).
+
+---
+
 ## 2026-12-17 s.d. 2026-12-18 — Implementasi Terpadu Tugas 3, Perbaikan Docker Build, Audit Gitleaks & Finalisasi Rubrik 100% (PAW `v0.3`, Kriptografi `Ed25519` `v0.3`, & KKS `sec-0.3`)
 
 - **Tool**: Google Antigravity (Gemini Models)

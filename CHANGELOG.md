@@ -4,6 +4,23 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [chore/dependencies] - 2026-12-28 — Pembaruan Keamanan & Pemeliharaan Dependensi
+> Analisis lengkap setiap paket & bukti verifikasi terminal: [docs/perubahan/dependencies-2026-12-28.md](docs/perubahan/dependencies-2026-12-28.md)
+
+### Paket Diperbarui
+- **`next` (`16.4.6 -> 16.5.3`) & `eslint-config-next` (`16.4.6 -> 16.5.3`)**: Menutup *security advisory* tingkat High (`GHSA-4f2j-f7g9-g3gf` pada Server Action redirect) dan menyelaraskan konfigurasi lint Next.js 16.
+- **`better-auth` (`1.7.30 -> 1.7.31`)**: Penguatan validasi *compact cookie cache* bertanda tangan server, perbaikan pencabutan sesi API key, dan peningkatan modulus default JWT `RS256`/`PS256` ke 3072-bit.
+- **`vite` (`8.4.2 -> 8.4.4`)**: Pembaruan *patch* bundler `devDependencies` untuk Vitest.
+
+### Paket Sengaja Ditahan (Triase PR Dependabot)
+- **`react-dom@19.3.1` tunggal (PR #40)**: Ditolak karena `react` terkunci exact di `19.2.8` (mencegah *version mismatch / ERESOLVE*).
+- **`typescript@7.1.2` (PR #36)**: Ditunda karena lompatan major `5.x -> 7.x` (`typescript-go`) berisiko bentrok dengan `eslint-config-next` & Prisma 7.
+
+### Verifikasi
+- `npm audit --omit=dev`: `found 0 vulnerabilities`; `npm run lint`: `0` error/warning; `npx tsc --noEmit`: `0` error; `npm run test:run`: **6/6 berkas (48/48 tes) lulus**; `npm run build` (`Next.js 16.5.3`): **60/60 halaman lulus**.
+
+---
+
 ## [v0.3.8] - 2026-12-17 — Tugas 3 Terpadu (PAW `v0.3`, Kriptografi `Ed25519` `v0.3`, & KKS `sec-0.3`)
 
 ### Pembersihan UI Tak Terhubung & Modularisasi REST API v1 (`1 Metode HTTP = 1 Berkas`)
