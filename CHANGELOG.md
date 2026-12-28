@@ -4,6 +4,33 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [final-project/v1.0 — Fase 1] - 2026-12-29 — CI/CD GitHub Actions, Docker Hardening, Evaluasi Kripto (`H1`), E2E HIS, & Kesiapan `D1` (Vercel)
+
+### Penguatan DevSecOps, Evaluasi Kriptografi & Deployment
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Menambahkan pipeline 4 job (`quality-and-unit`, `integration-postgres` dengan service `postgres:17-alpine`, `build-and-openapi` Redocly + Next.js build, dan `security-scan` Gitleaks + `npm audit --omit=dev`) dengan izin minimal `contents: read` dan pembangkitan rahasia sementara dinamis (`openssl rand -hex 32`) tanpa string rahasia statis.
+- **Docker Hardening (`Dockerfile` & `docker-compose.yml`)**: Mengganti `npm install` menjadi `npm ci --no-audit --no-fund` untuk determinisme *supply chain*, menaikkan tag image ke `jagamedis:v1.0`, serta menambahkan batas sumber daya (`mem_limit`, `cpus`, `pids_limit`) dan rotasi log JSON (`max-size: 10m`, `max-file: 3`) pada `gateway`, `app`, dan `db`.
+- **Evaluasi Kriptografi Lanjutan (`npm run test:kripto`)**: Menambahkan `vitest.kripto.config.mts` (100% offline tanpa PostgreSQL) dan `tests/crypto-evaluation.test.ts` (**`CRIT-01..06`**: sapuan bit penuh pada 16-byte GCM tag + ciphertext + IV, sapuan bit penuh 64-byte signature `Ed25519` + mutasi kanonikal, uji anti-IV reuse 100 iterasi, isolasi HKDF 20 pasien, uji key wrapping, dan audit statis nol `Math.random()` / nol `===` pada HMAC).
+- **Playwright E2E HIS & Kesiapan Deployment Vercel (`D1`)**: Menambahkan `e2e/his-core.spec.ts` (header keamanan, `/api/health`, `/api/v1/openapi.json`, penolakan `401`, alur pasien + in-dashboard 404, dan konsol admin/e-KYD) serta mendukung `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, dan `BETTER_AUTH_TRUSTED_ORIGINS` pada `lib/auth.ts` & `.env.example`.
+
+### Verifikasi
+- `npm run test:kripto`: **3/3 berkas (28/28 tes offline) lulus** (`250ms`); `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` (`.github`, `e2e`, `lib`, `tests/crypto-evaluation.test.ts`): `0` kebocoran; `docker compose config --quiet`: valid; `npm run test:run`: **6/6 berkas (48/48 tes)**; `npm run test:legacy`: **21/21 berkas (161/161 tes)** (total **27 berkas, 209/209 tes lulus**); `npm run build`: **60/60 halaman lulus**.
+
+---
+
+## [final-project/v1.0 — Fase 0] - 2026-12-29 — Pembersihan `C1` & Refactor SOLID `R1.5`
+> Peta sebelum-sesudah & bukti verifikasi lengkap: [docs/perubahan/refactor-solid-v1.0.md](docs/perubahan/refactor-solid-v1.0.md)
+
+### Pembersihan & Modularisasi SOLID
+- **Pembersihan Aman (`C1`)**: Menghapus berkas tak terpakai (`notes/`, `docs/Latihan1.md`, `SPECIFICATION.md`, `docs/image.png`, `docs/PAW/image.png`, `docs/api/redoc.html`, `.DS_Store`) sembari mempertahankan seluruh artefak KKS/PAW/Kriptografi.
+- **Refactor `lib/` & `features/*/actions.ts`**: Memecah `lib/db/mockData.ts` (`942 -> 35` LOC) ke `lib/types/*` & `prisma/fixtures/seed-*.ts`, `lib/api/openapi-spec.ts` (`658 -> 4` LOC) ke `lib/api/openapi/*`, `lib/crypto/{signature,aes}.ts` ke `pem.ts`, `canonical-payload.ts`, `ed25519.ts`, `key-wrapping.ts`, `aes-text.ts`, & `aes-binary.ts`, serta memindahkan 5 `lib/actions/{consent,audit,faskes,ticket,triage}.ts` ke `features/*/actions.ts`.
+- **Refactor `components/` & 100% Domain-Driven Separation Halaman `app/`**: Memecah `RoleNav.tsx` (`nav-config.ts`), `PrintableMedicalResume.tsx` (`print/*`), `DoctorCalendarSchedule.tsx` (`calendar/*`), memindahkan `KartuCuaca` & `TombolKeluar` ke `components/shared/`, dan mengekstrak seluruh 25 halaman & komponen interaktif aktif di `app/(auth)/` & `app/(dashboard)/` (9 God Pages `> 500 LOC` + 16 halaman aktif lainnya pada domain `auth`, `tickets`, `referrals`, `medical-records/offline-sync`, `appointments`, `faskes`, & `admin`) menjadi thin route delegates + modul kohesif di `features/` (**0 berkas kode `> 500 LOC`**, **100% `features/` `<= 350 LOC`**, dan **0 impor tersisa ke `@/lib/db/mockData`** di kode produksi).
+- **Indeks Direktori & Smoke Test**: Menambahkan `security/README.md`, `docs/evaluasi/README.md`, `docs/ciptaan/README.md`, serta `scripts/smoke-test.mjs` (`+x`).
+
+### Verifikasi
+- `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` seluruh direktori sumber: `0` kebocoran; `npm run test:run`: **6/6 berkas (48/48 tes) lulus**; `npm run test:legacy`: **20/20 berkas (155/155 tes) lulus** (total **203/203 tes**); `npm run build`: **60/60 halaman lulus**.
+
+---
+
 ## [chore/dependencies] - 2026-12-28 — Pembaruan Keamanan & Pemeliharaan Dependensi
 > Analisis lengkap setiap paket & bukti verifikasi terminal: [docs/perubahan/dependencies-2026-12-28.md](docs/perubahan/dependencies-2026-12-28.md)
 

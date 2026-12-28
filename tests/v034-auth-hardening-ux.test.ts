@@ -103,12 +103,15 @@ describe("Tahap A (v0.3.4) Quality Gates — Auth Hardening, Rate Limit, Anti-En
     expect(landingSrc).toContain("isDemoLoginEnabled");
     expect(landingSrc).not.toContain("loginUser(");
 
-    const loginSrc = fs.readFileSync(path.join(root, "app", "(auth)", "login", "page.tsx"), "utf-8");
+    const loginSrc = fs.readFileSync(
+      path.join(root, "features", "auth", "login", "LoginWorkspace.tsx"),
+      "utf-8"
+    );
     expect(loginSrc).toContain("isDemoLoginEnabled");
     expect(loginSrc).toContain("router.replace(`/${targetRole}`)");
 
     const lookupSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "nakes", "pasien-lookup", "page.tsx"),
+      path.join(root, "features", "medical-records", "patient-lookup", "PatientLookupWorkspace.tsx"),
       "utf-8"
     );
     expect(lookupSrc).not.toContain('|| "DOC-01"');
@@ -117,14 +120,14 @@ describe("Tahap A (v0.3.4) Quality Gates — Auth Hardening, Rate Limit, Anti-En
     expect(lookupSrc).toContain("priorityFilter");
 
     const rujukanSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "nakes", "rujukan", "page.tsx"),
+      path.join(root, "features", "referrals", "components", "NakesReferralWorkspace.tsx"),
       "utf-8"
     );
     expect(rujukanSrc).toContain("Pasien Sedang Ditangani");
     expect(rujukanSrc).toContain("p.hasAccessGrant || p.queueStatus === \"IN_QUEUE\"");
 
     const offlineSyncSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "nakes", "offline-sync", "page.tsx"),
+      path.join(root, "features", "medical-records", "offline-sync", "useOfflineSync.ts"),
       "utf-8"
     );
     expect(offlineSyncSrc).not.toContain('|| "DOC-01"');

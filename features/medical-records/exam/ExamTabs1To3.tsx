@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import type { Appointment, EncryptedMedicalImage, Patient } from "@/lib/db/mockData";
+import type { Appointment, EncryptedMedicalImage, Patient } from "@/lib/types";
 
 export interface ExamTabs1To3Props {
   activeTab: 1 | 2 | 3 | 4 | 5;

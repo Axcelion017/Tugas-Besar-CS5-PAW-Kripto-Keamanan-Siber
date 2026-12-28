@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
 import { daftarFaskesPublik } from "@/lib/layanan/faskes";
 import { KartuCuaca } from "@/components/KartuCuaca";
-import { FaskesCatalogClient } from "./FaskesCatalogClient";
+import { FaskesCatalogClient } from "@/features/faskes/components/FaskesCatalogClient";
 
 async function FaskesSearchContent() {
   await connection();

@@ -2,7 +2,7 @@
 
 import React from "react";
 import type { UserSession } from "@/lib/auth/auth";
-import type { Appointment, Patient } from "@/lib/db/mockData";
+import type { Appointment, Patient } from "@/lib/types";
 
 interface StickyPatientBannerProps {
   appointment: Appointment;

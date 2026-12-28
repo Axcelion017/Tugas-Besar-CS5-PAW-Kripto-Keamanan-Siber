@@ -10,18 +10,44 @@ const IS_NEXT_BUILD_PHASE = process.env.NEXT_PHASE === "phase-production-build";
 const DEFAULT_TRUSTED_ORIGINS = [
   "http://localhost:3000",
   "http://127.0.0.1:3000",
+  "http://localhost:3100",
+  "http://127.0.0.1:3100",
   "http://localhost:8080",
   "http://127.0.0.1:8080",
   "https://localhost:8443",
   "https://127.0.0.1:8443",
 ];
 
-const configuredBaseUrl = process.env.BETTER_AUTH_URL?.trim();
+function normalizeOrigin(raw?: string | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/\/+$/, "");
+  }
+  return `https://${trimmed.replace(/\/+$/, "")}`;
+}
+
+const vercelProductionOrigin = normalizeOrigin(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+const vercelDeploymentOrigin = normalizeOrigin(process.env.VERCEL_URL);
+const configuredBaseUrl =
+  normalizeOrigin(process.env.BETTER_AUTH_URL) ||
+  vercelProductionOrigin ||
+  vercelDeploymentOrigin;
+
+const extraTrustedOrigins = (process.env.BETTER_AUTH_TRUSTED_ORIGINS || "")
+  .split(",")
+  .map((item) => normalizeOrigin(item))
+  .filter((item): item is string => Boolean(item));
+
 const trustedOrigins = Array.from(
   new Set(
-    configuredBaseUrl
-      ? [...DEFAULT_TRUSTED_ORIGINS, configuredBaseUrl]
-      : DEFAULT_TRUSTED_ORIGINS
+    [
+      ...DEFAULT_TRUSTED_ORIGINS,
+      configuredBaseUrl,
+      vercelProductionOrigin,
+      vercelDeploymentOrigin,
+      ...extraTrustedOrigins,
+    ].filter((origin): origin is string => Boolean(origin))
   )
 );
 
