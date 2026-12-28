@@ -1,4 +1,4 @@
-# Dockerfile Hardening Produksi JagaMedis (v0.3.5 — Node 24 Alpine, Multi-Stage, Non-Root)
+# Dockerfile Hardening Produksi JagaMedis (v1.0 — Node 24 Alpine, Multi-Stage, Non-Root, npm ci)
 # Memenuhi CIS Docker Benchmark & Sub-CPMK 3 KKS (RSK-04):
 # - Base image minimalis node:24-alpine dengan patch OS terbaru (apk upgrade)
 # - Multi-stage build + prune devDependencies + penghapusan CLI npm/yarn di runner
@@ -14,7 +14,7 @@ WORKDIR /app
 RUN apk upgrade --no-cache
 
 COPY package.json package-lock.json ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 
 COPY prisma ./prisma
 COPY prisma.config.ts postcss.config.mjs tsconfig.json next.config.ts proxy.ts ./

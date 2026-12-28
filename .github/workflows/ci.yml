@@ -1,0 +1,156 @@
+name: JagaMedis CI (Quality, Crypto, Integration, Build & Security)
+
+on:
+  push:
+    branches:
+      - main
+      - "final-project/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-unit:
+    name: Lint, Typecheck, Crypto & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies (deterministic)
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Run offline cryptography test suite (CRIT-01..06, AEAD, Ed25519)
+        run: npm run test:kripto
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+  integration-postgres:
+    name: PostgreSQL 17 DAL Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_test_password_only
+          POSTGRES_DB: produk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci_user -d produk_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: postgresql://ci_user:ci_test_password_only@127.0.0.1:5432/produk_test?schema=public
+      BETTER_AUTH_URL: http://localhost:3000
+      SANDI_UJI: CiTestPass2026!
+      NEXT_PUBLIC_ENABLE_DEMO_LOGIN: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Generate ephemeral CI secrets
+        run: |
+          echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_WRAP_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate Prisma Client & deploy migrations to produk_test
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Run DAL integration tests
+        run: npm run test:integrasi
+
+  build-and-openapi:
+    name: OpenAPI 3.1 Lint & Production Build
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://build_only:build_only@127.0.0.1:5432/resilio_health?schema=public
+      BETTER_AUTH_URL: https://jagamedis.vercel.app
+      NEXT_PUBLIC_ENABLE_DEMO_LOGIN: "false"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Generate ephemeral build-phase secrets
+        run: |
+          echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_WRAP_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate OpenAPI 3.1 contract (Redocly CLI)
+        run: npx --yes @redocly/cli lint docs/api/openapi.yaml
+
+      - name: Generate Prisma Client & build Next.js 16 production bundle
+        run: |
+          npx prisma generate
+          npm run build
+
+  security-scan:
+    name: Secrets Audit (Gitleaks) & Dependency Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history for Gitleaks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Run Gitleaks secrets scan (.gitleaks.toml)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+      - name: Run production dependency vulnerability audit
+        run: npm audit --omit=dev --audit-level=high

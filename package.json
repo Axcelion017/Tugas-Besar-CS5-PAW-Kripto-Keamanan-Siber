@@ -14,6 +14,7 @@
     "test:run": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integrasi": "vitest run --project integrasi",
+    "test:kripto": "vitest run --config vitest.kripto.config.mts",
     "test:cakupan": "vitest run --coverage",
     "test:legacy": "vitest run --config vitest.legacy.config.mts",
     "e2e": "npm run db:uji && playwright test",
