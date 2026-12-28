@@ -13,8 +13,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 **JagaMedis** (formerly *Resilio-Health*) is a Cryptographic Offline-First Hospital Information System (HIS) and Electronic Medical Record (RME) built across three integrated coursework tracks: **PAW** (Web Application Development), **Kriptografi**, and **KKS** (Cybersecurity).
 
-- **Framework & Runtime**: Next.js `^16.4.5` (Turbopack, App Router, **41 API Route Handlers: 36 modular `/api/v1/*` = 60 method handlers under `lib/api/handlers/` + 5 utility/auth `/api/*` + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
-- **Database, Auth & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **21 models & 17 enums**, including unified Better Auth `users`, `sessions`, `accounts`, `verifications`, `faskes.pemilik_id`, `referrals`, & `doctor_signing_keys`), **Better Auth `1.7.30`** (`lib/auth.ts` with custom `bcryptjs ^3.0.3` 10-round `$2b$10$`, 4-hour clinical session TTL `14400s`, `input: false` on `role`/`status`, `nextCookies()`), Zod `^4.6.7`.
+- **Framework & Runtime**: Next.js `^16.5.3` (Turbopack, App Router, **41 API Route Handlers: 36 modular `/api/v1/*` = 60 method handlers under `lib/api/handlers/` + 5 utility/auth `/api/*` + `ƒ Proxy`**), React `19.2.8`, TypeScript `^5`, Tailwind CSS `^4` (`@tailwindcss/postcss`), Google Fonts Montserrat (`next/font`).
+- **Database, Auth & Validation**: PostgreSQL `17.6` + Prisma ORM `^7.10.1` (`@prisma/adapter-pg`, `pg ^8.23.1`, **21 models & 17 enums**, including unified Better Auth `users`, `sessions`, `accounts`, `verifications`, `faskes.pemilik_id`, `referrals`, & `doctor_signing_keys`), **Better Auth `1.7.31`** (`lib/auth.ts` with custom `bcryptjs ^3.0.3` 10-round `$2b$10$`, 4-hour clinical session TTL `14400s`, `input: false` on `role`/`status`, `nextCookies()`), Zod `^4.6.7`.
 - **Cryptography, SIEM & Offline PWA**: Recharts `^3.10.1`, W3C Web Crypto API (`lib/crypto/hex.ts` strict hex, pure `HKDF-SHA256`, `AES-256-GCM`, constant-time `crypto.subtle.verify` HMAC, **`Ed25519` RFC 8032 digital signatures & HKDF+AES-256-GCM+AAD Key Wrapping** in `lib/crypto/signature.ts`), structured UTC JSON SIEM emitter (`lib/audit/siem-emitter.ts`) & 4-rule detection engine (`security/detection/`), IndexedDB (`resilio_offline_db`), Service Worker (`public/sw.js`), Web Manifest (`public/manifest.json`).
 - **Quality & Security Overrides**: Vitest `^5.1.2` (**20 test files, 155/155 tests passed** including `tests/public-key-crypto.test.ts` 11/11), ESLint `^9` (`0` errors, `0` warnings). `package.json` `overrides` pin `cross-spawn@^7.1.0`, `effect@^3.22.1`, and `sharp@^0.35.5` for zero-CVE container builds.
 
@@ -144,3 +144,11 @@ POSTGRES_PASSWORD=demo_verify_only docker compose config --quiet
 ```
 
 - **macOS ARM64 Tailwind v4 native binding bug (`npm/cli#4828`, missing `@tailwindcss/oxide-darwin-arm64`)**: recover cleanly with `rm -rf node_modules package-lock.json .next && npm install && npx prisma generate`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
