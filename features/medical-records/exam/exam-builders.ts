@@ -1,5 +1,5 @@
 import type { UserSession } from "@/lib/auth/auth";
-import type { Appointment, Patient } from "@/lib/db/mockData";
+import type { Appointment, Patient } from "@/lib/types";
 import type { CanonicalSoapPayload } from "@/features/medical-records/crypto-service";
 import type { PrintableRecordData } from "@/components/clinical/PrintableMedicalResume";
 import { AVAILABLE_REFERRAL_DOCTORS } from "@/features/medical-records/exam/ExamTab5MedicoLegal";

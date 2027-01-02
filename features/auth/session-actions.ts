@@ -163,6 +163,15 @@ export async function demoLoginByRoleServerAction(
   requestedRole: "nakes" | "staf" | "pasien" | "admin"
 ): Promise<ServerAuthResponse> {
   if (!isDemoLoginEnabled()) {
+    await recordSecurityAuditBestEffort({
+      actorId: null,
+      actorName: `demo-blocked:${requestedRole}`,
+      actorRole: "pasien",
+      action: AuditAction.IDOR_BLOCKED,
+      targetResource: "/login#demo",
+      severity: AuditSeverity.WARN,
+      detail: `Percobaan pemanggilan demoLoginByRoleServerAction('${requestedRole}') ditolak karena mode demo dinonaktifkan (NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false).`,
+    });
     return {
       success: false,
       message: "Akses cepat mode demo dinonaktifkan pada lingkungan ini.",

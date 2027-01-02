@@ -16,10 +16,10 @@ Diterapkan secara deklaratif melalui [`scripts/harden-os.sh`](../scripts/harden-
 
 - **Reverse Proxy Non-Root (`gateway`, UID 101)**:
   - Port `127.0.0.1:8080`: melayani `GET /api/health` untuk probe lokal dan mengalihkan (`301 Moved Permanently`) seluruh permintaan HTTP lain ke `https://$host:8443$request_uri`.
-  - Port `127.0.0.1:8443`: menegakkan `ssl_protocols TLSv1.2 TLSv1.3`, cipher ECDHE AEAD (`AES-GCM` & `CHACHA20-POLY1305`), `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `server_tokens off`, dan `client_max_body_size 10m`.
+  - Port `127.0.0.1:8443`: menegakkan `ssl_protocols TLSv1.2 TLSv1.3`, cipher ECDHE AEAD (`AES-GCM` & `CHACHA20-POLY1305`), `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `proxy_hide_header` (mencegah duplikasi header dari upstream Next.js — penutupan `VULN-04` pada `v1.0`), `server_tokens off`, dan `client_max_body_size 10m`.
 - **Aplikasi (`app`, UID 1000)** & **PostgreSQL 17 (`db`, UID 70)**:
   - Terisolasi penuh di jaringan bridge internal `resilio_internal_net` tanpa `ports:` ke host.
-  - Seluruh 3 container menerapkan `cap_drop: [ALL]` dan `security_opt: [no-new-privileges:true]`.
+  - Seluruh 3 container menerapkan `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, batas sumber daya (`mem_limit`, `cpus`, `pids_limit`), serta rotasi log `json-file` (`max-size: 10m`, `max-file: 3`).
 
 ## 3. Bukti Verifikasi Lokal (Host Pengguna)
 

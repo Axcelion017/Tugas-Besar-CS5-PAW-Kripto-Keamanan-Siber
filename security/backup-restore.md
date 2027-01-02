@@ -26,3 +26,16 @@ Dieksekusi langsung melalui `./scripts/backup-restore-test.sh` pada PostgreSQL 1
 - **Verifikasi Baris 5 Tabel Kritis (`resilio_health` vs `jagamedis_restore_drill`)**: **100% Identik — `[PASS]`**
   - `users=13`, `faskes=6`, `patients=4`, `medical_records=6`, `doctor_signing_keys=4`
   - Database uji sementara `jagamedis_restore_drill` dibersihkan otomatis pasca-verifikasi.
+
+## 4. Bukti Uji Ulang Backup & Restore Rilis Akhir `v1.0` (`2 Januari 2027`)
+
+Dieksekusi ulang melalui `./scripts/backup-restore-test.sh` (bukti tersimpan penuh di [`security/pentest/backup-restore-2027-01-02.txt`](./pentest/backup-restore-2027-01-02.txt)):
+
+- **Tanggal Uji (UTC)**: `2027-01-02T12:35:46Z`
+- **Ukuran Berkas & Checksum SHA-256**:
+  - `backups/jagamedis_20270102T123546Z.sql.gz` (`35011` byte)
+  - SHA-256: `c36dc0048f5527f9778a1f081dde4861bb5146643d07124030d4af00ff9b7d85`
+- **Durasi Dump / Restore Aktual (RTO Drill)**: **`0 detik` dump / `1 detik` restore** (target BCP `RTO <= 15 menit` — **terpenuhi jauh di bawah ambang**)
+- **Verifikasi Baris 5 Tabel Kritis (`resilio_health` vs `jagamedis_restore_drill`)**: **100% Identik — `[PASS]`**
+  - `users=13`, `faskes=6`, `patients=4`, `medical_records=6`, `doctor_signing_keys=9`
+  - Database uji sementara `jagamedis_restore_drill` dibersihkan otomatis pasca-verifikasi.

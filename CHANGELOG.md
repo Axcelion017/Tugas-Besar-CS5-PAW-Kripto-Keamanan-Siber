@@ -4,6 +4,74 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [final-project/v1.0 — Fase 4] - 2027-01-02 — Asesmen Kerentanan (CVSS v4.0), Remediasi `VULN-01..04`, Retest Sebelum vs Sesudah, MITRE ATT&CK, & Kebijakan Keamanan (`KKS v1.0`)
+
+### Perbaikan Keamanan Nyata (Penutupan `VULN-01` s.d. `VULN-04`)
+- **`VULN-01` (High, CVSS 4.0 `7.7` — Rate-Limit Bypass via `X-Forwarded-For`)**: Menerapkan **dual-key rate limiting** (per-IP **dan** per-email/identifier target independen dari `X-Forwarded-For`) pada `app/api/auth/[...all]/route.ts` & `lib/api/services/session-service.ts`. Uji ulang (`PROBE-3`) membuktikan 7 permintaan berotasi IP berubah dari `401 x7` menjadi **`401 x5 -> 429 x2`**.
+- **`VULN-02` (Medium, CVSS 4.0 `5.1` — `'unsafe-eval'` pada CSP Produksi)**: Menghapus `'unsafe-eval'` dari `script-src` saat `NODE_ENV === "production"` pada `next.config.ts` (hanya aktif saat `next dev`).
+- **`VULN-03` (Medium, CVSS 4.0 `4.8` — Ketiadaan `Cache-Control: no-store` & Isolasi `COOP`/`CORP`)**: Menambahkan `Cache-Control: no-store, private` pada `/api/v1/:path*` & `/api/auth/:path*` serta `Cross-Origin-Opener-Policy: same-origin` & `Cross-Origin-Resource-Policy: same-origin` di `next.config.ts`.
+- **`VULN-04` (Low, CVSS 4.0 `2.3` — Duplikasi Header Keamanan Nginx)**: Menambahkan `proxy_hide_header X-Frame-Options`, `X-Content-Type-Options`, dan `Referrer-Policy` di `docker/nginx-unprivileged.conf`.
+
+### Artefak & Dokumentasi KKS Final Project (`v1.0`)
+- Menambahkan `security/attack-scenarios.md` (`ATK-01..03` MITRE ATT&CK), `security/pentest-scope-authorization.md`, `security/vulnerability-assessment.md` (CVSS v4.0 + 3 residual risk `RES-01..03`), `security/retest-and-control-effectiveness.md` (Sebelum vs Sesudah + matriks `Risiko -> Kontrol -> Bukti`), `security/security-policy.md` (8 pasal + roadmap `REM-01..05`), log mentah di `security/pentest/*-2027-01-02.txt`, serta memutakhirkan `docs/keterlacakan.md` (`v1.0` + 5 analisis titik lemah integrasi kriptografi), `security/backup-restore.md`, `security/firewall-rules.md`, dan `security/README.md`.
+
+### Verifikasi
+- `gitleaks detect` (`59` commits, `0` leaks), `npm audit --omit=dev` (`0` vulnerabilities), `backup-restore-test.sh` (`RTO 1s`, `5/5` tabel identik), `evaluate-logs.mjs --self-test` (`TP=4, FP=0, Precision=100%`), `smoke-test.mjs` (`9/9 PASS`), `npm run test:kripto` (`28/28`), `test:run` + `test:legacy` (**27/27 berkas, 209/209 tes lulus**), & `npm run build` (**60/60 halaman lulus**).
+
+---
+
+## [final-project/v1.0 — Fase 3] - 2027-01-02 — Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1)
+
+### Deployment & Pemisahan Profil Lingkungan (`Dev` vs `Prod`)
+- **Bootstrap Database Produksi Bersih (`prisma/seed-prod.ts` & `npm run db:seed:prod`)**: Skrip *idempotent* & *fail-closed* tanpa kata sandi *hardcode* (wajib `ADMIN_BOOTSTRAP_EMAIL` & `ADMIN_BOOTSTRAP_PASSWORD` >= 12 karakter via env). Secara default hanya membuat 1 akun Admin bootstrap + 4 master faskes awal, dengan flag opsional `SEED_UAT_ACCOUNTS=true` + `UAT_TEST_PASSWORD` untuk membuat 3 akun uji sintetis (`pasien_uji`, `nakes_uji` + kunci `Ed25519` terbungkus KEK, `staf_uji`) bagi penilaian dosen & uji SUS.
+- **Konfigurasi Vercel (`vercel.json`, `package.json`, `next.config.ts`)**: Menambahkan `npm run vercel-build` (`prisma generate && prisma migrate deploy && next build`), `vercel.json`, dan header `Strict-Transport-Security` (`max-age=31536000; includeSubDomains`) otomatis saat `VERCEL=1`.
+- **Hardening Demo Login & Panduan Live**: Menambahkan log SIEM `WARN` (`IDOR_BLOCKED`) pada `demoLoginByRoleServerAction` jika dipanggil saat mode demo nonaktif, memperbarui `.env.example`, dan menyusun panduan + templat bukti verifikasi live di `docs/evaluasi/deployment-v1.0.md`.
+
+### Verifikasi
+- `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` (`prisma/seed-prod.ts`, `vercel.json`, `docs/evaluasi`, `next.config.ts`): `0` kebocoran; uji *fail-closed* `npx tsx prisma/seed-prod.ts` tanpa env: menolak bersih; `npm run test:kripto`: **28/28**; `npm run test:run` + `test:legacy`: **209/209 tes lulus**; `npm run build`: **60/60 halaman lulus**.
+
+---
+
+## [final-project/v1.0 — Fase 2] - 2026-12-29 — Penguncian Dokumen Kebutuhan, Arsitektur, Atribusi, & OpenAPI `1.0.0`
+
+### Dokumentasi Kontrak & Rilis
+- **`docs/kebutuhan.md` (PAW F1)**: Mengunci 25 kebutuhan fungsional & non-fungsional bernomor (`K-01` s.d. `K-25`) lintas 4 peran, kriptografi, keamanan, API, dan kualitas web lengkap dengan prioritas (`Must`/`Should`), kriteria penerimaan terukur, dan metode verifikasi sebelum fase evaluasi dimulai.
+- **`docs/arsitektur.md` (PAW F3)**: Mendokumentasikan topologi arsitektur final pasca-`R1.5 + Opsi 1` & Fase 1 (`app/`, 12 domain `features/`, `components/`, `lib/` 3-tier boundary, 60 handler API v1, CI/CD 4 job, topologi ganda Vercel+Neon `D1` & Docker non-root) beserta 6 kontrak antarmuka eksplisit Web <-> Kriptografi <-> KKS (`INT-01..06`).
+- **`ATTRIBUTION.md` (Root — PAW F8 & Kriptografi F7)**: Menyusun atribusi lengkap karya orisinal (Michael Alexander Newton, NIM `105224017`), seluruh `dependencies` & `devDependencies` beserta lisensinya, alat keamanan/CI, layanan eksternal Open-Meteo & Google Font Montserrat, serta standar acuan regulasi/kriptografi/usability.
+- **OpenAPI `1.0.0` & `docs/api/index.html`**: Menaikkan versi spesifikasi OpenAPI 3.1 pada `lib/api/openapi/meta.ts` & `docs/api/openapi.yaml` ke `1.0.0` dan meregenerasi `docs/api/index.html` via `@redocly/cli build-docs` (`357 KiB`, `0` error lint).
+
+### Verifikasi
+- `@redocly/cli lint docs/api/openapi.yaml`: `0` error; `docs/api/index.html`: regenerated (`357 KiB`); `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` pada berkas baru: `0` kebocoran; `npm run test:kripto`: **28/28**; `npm run test:run` + `test:legacy`: **209/209 tes lulus**; `npm run build`: **60/60 halaman lulus**.
+
+---
+
+## [final-project/v1.0 — Fase 1] - 2026-12-29 — CI/CD GitHub Actions, Docker Hardening, Evaluasi Kripto (`H1`), E2E HIS, & Kesiapan `D1` (Vercel)
+
+### Penguatan DevSecOps, Evaluasi Kriptografi & Deployment
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Menambahkan pipeline 4 job (`quality-and-unit`, `integration-postgres` dengan service `postgres:17-alpine`, `build-and-openapi` Redocly + Next.js build, dan `security-scan` Gitleaks + `npm audit --omit=dev`) dengan izin minimal `contents: read` dan pembangkitan rahasia sementara dinamis (`openssl rand -hex 32`) tanpa string rahasia statis.
+- **Docker Hardening (`Dockerfile` & `docker-compose.yml`)**: Mengganti `npm install` menjadi `npm ci --no-audit --no-fund` untuk determinisme *supply chain*, menaikkan tag image ke `jagamedis:v1.0`, serta menambahkan batas sumber daya (`mem_limit`, `cpus`, `pids_limit`) dan rotasi log JSON (`max-size: 10m`, `max-file: 3`) pada `gateway`, `app`, dan `db`.
+- **Evaluasi Kriptografi Lanjutan (`npm run test:kripto`)**: Menambahkan `vitest.kripto.config.mts` (100% offline tanpa PostgreSQL) dan `tests/crypto-evaluation.test.ts` (**`CRIT-01..06`**: sapuan bit penuh pada 16-byte GCM tag + ciphertext + IV, sapuan bit penuh 64-byte signature `Ed25519` + mutasi kanonikal, uji anti-IV reuse 100 iterasi, isolasi HKDF 20 pasien, uji key wrapping, dan audit statis nol `Math.random()` / nol `===` pada HMAC).
+- **Playwright E2E HIS & Kesiapan Deployment Vercel (`D1`)**: Menambahkan `e2e/his-core.spec.ts` (header keamanan, `/api/health`, `/api/v1/openapi.json`, penolakan `401`, alur pasien + in-dashboard 404, dan konsol admin/e-KYD) serta mendukung `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, dan `BETTER_AUTH_TRUSTED_ORIGINS` pada `lib/auth.ts` & `.env.example`.
+
+### Verifikasi
+- `npm run test:kripto`: **3/3 berkas (28/28 tes offline) lulus** (`250ms`); `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` (`.github`, `e2e`, `lib`, `tests/crypto-evaluation.test.ts`): `0` kebocoran; `docker compose config --quiet`: valid; `npm run test:run`: **6/6 berkas (48/48 tes)**; `npm run test:legacy`: **21/21 berkas (161/161 tes)** (total **27 berkas, 209/209 tes lulus**); `npm run build`: **60/60 halaman lulus**.
+
+---
+
+## [final-project/v1.0 — Fase 0] - 2026-12-29 — Pembersihan `C1` & Refactor SOLID `R1.5`
+> Peta sebelum-sesudah & bukti verifikasi lengkap: [docs/perubahan/refactor-solid-v1.0.md](docs/perubahan/refactor-solid-v1.0.md)
+
+### Pembersihan & Modularisasi SOLID
+- **Pembersihan Aman (`C1`)**: Menghapus berkas tak terpakai (`notes/`, `docs/Latihan1.md`, `SPECIFICATION.md`, `docs/image.png`, `docs/PAW/image.png`, `docs/api/redoc.html`, `.DS_Store`) sembari mempertahankan seluruh artefak KKS/PAW/Kriptografi.
+- **Refactor `lib/` & `features/*/actions.ts`**: Memecah `lib/db/mockData.ts` (`942 -> 35` LOC) ke `lib/types/*` & `prisma/fixtures/seed-*.ts`, `lib/api/openapi-spec.ts` (`658 -> 4` LOC) ke `lib/api/openapi/*`, `lib/crypto/{signature,aes}.ts` ke `pem.ts`, `canonical-payload.ts`, `ed25519.ts`, `key-wrapping.ts`, `aes-text.ts`, & `aes-binary.ts`, serta memindahkan 5 `lib/actions/{consent,audit,faskes,ticket,triage}.ts` ke `features/*/actions.ts`.
+- **Refactor `components/` & 100% Domain-Driven Separation Halaman `app/`**: Memecah `RoleNav.tsx` (`nav-config.ts`), `PrintableMedicalResume.tsx` (`print/*`), `DoctorCalendarSchedule.tsx` (`calendar/*`), memindahkan `KartuCuaca` & `TombolKeluar` ke `components/shared/`, dan mengekstrak seluruh 25 halaman & komponen interaktif aktif di `app/(auth)/` & `app/(dashboard)/` (9 God Pages `> 500 LOC` + 16 halaman aktif lainnya pada domain `auth`, `tickets`, `referrals`, `medical-records/offline-sync`, `appointments`, `faskes`, & `admin`) menjadi thin route delegates + modul kohesif di `features/` (**0 berkas kode `> 500 LOC`**, **100% `features/` `<= 350 LOC`**, dan **0 impor tersisa ke `@/lib/db/mockData`** di kode produksi).
+- **Indeks Direktori & Smoke Test**: Menambahkan `security/README.md`, `docs/evaluasi/README.md`, `docs/ciptaan/README.md`, serta `scripts/smoke-test.mjs` (`+x`).
+
+### Verifikasi
+- `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` seluruh direktori sumber: `0` kebocoran; `npm run test:run`: **6/6 berkas (48/48 tes) lulus**; `npm run test:legacy`: **20/20 berkas (155/155 tes) lulus** (total **203/203 tes**); `npm run build`: **60/60 halaman lulus**.
+
+---
+
 ## [chore/dependencies] - 2026-12-28 — Pembaruan Keamanan & Pemeliharaan Dependensi
 > Analisis lengkap setiap paket & bukti verifikasi terminal: [docs/perubahan/dependencies-2026-12-28.md](docs/perubahan/dependencies-2026-12-28.md)
 

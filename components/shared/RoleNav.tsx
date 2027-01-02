@@ -8,24 +8,8 @@ import { logoutServerAction } from "@/lib/actions/auth";
 import { LogoutModal } from "@/components/ui/LogoutModal";
 import { BrandIcon } from "@/components/shared/BrandLogo";
 import { getOutboxItems, OUTBOX_UPDATED_EVENT } from "@/lib/storage/indexedDb";
-import {
-  IconActivity,
-  IconSearch,
-  IconCalendar,
-  IconFileText,
-  IconShield,
-  IconEye,
-  IconMessageSquare,
-  IconStethoscope,
-  IconSend,
-  IconRefreshCw,
-  IconBarChart,
-  IconBuilding,
-  IconAlertTriangle,
-  IconTool,
-  IconLogOut,
-  IconUsers,
-} from "@/components/ui/Icons";
+import { IconLogOut } from "@/components/ui/Icons";
+import { ROLE_NAV_CONFIG, ROLE_ROOT_PATHS } from "@/components/shared/nav-config";
 
 interface RoleNavProps {
   session: UserSession;
@@ -39,6 +23,7 @@ export function RoleNav({ session }: RoleNavProps) {
   const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
 
   const role = normalizeRole(session.role);
+  const navTheme = ROLE_NAV_CONFIG[role] ?? ROLE_NAV_CONFIG.admin;
 
   useEffect(() => {
     if (role !== "nakes") return;
@@ -81,73 +66,6 @@ export function RoleNav({ session }: RoleNavProps) {
     router.replace("/login");
   };
 
-  // 1. Navigasi Pasien (ringkas tanpa duplikasi /beranda; klik logo untuk ringkasan beranda)
-  const pasienLinks = [
-    { href: "/pasien", label: "Ringkasan Kesehatan", icon: IconActivity },
-    { href: "/pasien/profil", label: "Profil & e-KYC", icon: IconUsers },
-    { href: "/pasien/faskes", label: "Pencarian Faskes", icon: IconSearch },
-    { href: "/pasien/booking", label: "Booking Pemeriksaan", icon: IconCalendar },
-    { href: "/pasien/rekam-medis", label: "Rekam Medis (RME)", icon: IconFileText },
-    { href: "/pasien/consent", label: "Izin Akses (Consent)", icon: IconShield },
-    { href: "/pasien/audit-log", label: "Notifikasi Akses Medis", icon: IconEye },
-    { href: "/pasien/tiket-kendala", label: "Laporan Kendala", icon: IconMessageSquare },
-  ];
-
-  // 2. Navigasi Tenaga Medis (Dokter DPJP)
-  const nakesLinks = [
-    { href: "/nakes", label: "Antrean & Jadwal Hari Ini", icon: IconStethoscope },
-    { href: "/nakes/jadwal", label: "Jadwal Praktik Mingguan", icon: IconCalendar },
-    { href: "/nakes/pasien-lookup", label: "Daftar Pasien & Rekam Medis", icon: IconSearch },
-    { href: "/nakes/rujukan", label: "Surat Rujukan Digital", icon: IconSend },
-    { href: "/nakes/kunci-digital", label: "Kunci & Tanda Tangan Digital", icon: IconShield },
-    { href: "/nakes/offline-sync", label: "Status Sinkronisasi Offline", icon: IconRefreshCw },
-  ];
-
-  // 3. Navigasi Staf Nakes Faskes (Perawat Triase & Admisi)
-  const stafLinks = [
-    { href: "/staf", label: "Admisi & Check-in Antrean", icon: IconCalendar },
-    { href: "/staf/triase", label: "Triase & Tanda Vital Awal", icon: IconActivity },
-    { href: "/staf/assign-dpjp", label: "Pengarahan Dokter (DPJP)", icon: IconUsers },
-    { href: "/staf/rujukan", label: "Administrasi Rujukan Faskes", icon: IconSend },
-  ];
-
-  // 4. Navigasi Admin Regulator (Kemenkes)
-  const adminLinks = [
-    { href: "/admin", label: "Ringkasan Eksekutif", icon: IconBarChart },
-    { href: "/admin/verifikasi-kyc", label: "Verifikasi Visual e-KYC", icon: IconShield },
-    { href: "/admin/verifikasi-kyd", label: "Verifikasi Dokumen e-KYD", icon: IconFileText },
-    { href: "/admin/faskes", label: "Master Faskes & Kill-Switch", icon: IconBuilding },
-    { href: "/admin/siem-monitor", label: "SIEM Live Security Feed", icon: IconAlertTriangle },
-    { href: "/admin/incident-center", label: "Pusat Kendala & Trouble", icon: IconTool },
-  ];
-
-  const currentLinks =
-    role === "pasien"
-      ? pasienLinks
-      : role === "nakes"
-      ? nakesLinks
-      : role === "staf"
-      ? stafLinks
-      : adminLinks;
-
-  const roleBadgeColor =
-    role === "pasien"
-      ? "bg-blue-100 text-blue-800 border-blue-200"
-      : role === "nakes"
-      ? "bg-emerald-100 text-emerald-800 border-emerald-200"
-      : role === "staf"
-      ? "bg-amber-100 text-amber-800 border-amber-200"
-      : "bg-purple-100 text-purple-800 border-purple-200";
-
-  const roleLabel =
-    role === "pasien"
-      ? "Pasien Terdaftar"
-      : role === "nakes"
-      ? "Dokter Penanggung Jawab (DPJP)"
-      : role === "staf"
-      ? "Staf Nakes (Triase & Admisi)"
-      : "Admin Regulator (Kemenkes)";
-
   return (
     <>
       <LogoutModal
@@ -184,7 +102,7 @@ export function RoleNav({ session }: RoleNavProps) {
           </Link>
         </div>
 
-        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${roleBadgeColor}`}>
+        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${navTheme.badgeColor}`}>
           {role.toUpperCase()}
         </span>
       </div>
@@ -213,10 +131,8 @@ export function RoleNav({ session }: RoleNavProps) {
             {/* Profil Sesi Pengguna */}
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 truncate">
-                  {session.name}
-                </span>
-                <span className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${roleBadgeColor}`}>
+                <span className="text-xs font-bold text-slate-800 truncate">{session.name}</span>
+                <span className={`text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${navTheme.badgeColor}`}>
                   {session.role.toUpperCase()}
                 </span>
               </div>
@@ -234,9 +150,7 @@ export function RoleNav({ session }: RoleNavProps) {
                 </p>
               )}
               {session.faskesName && (
-                <p className="text-[10px] text-slate-600 truncate mt-0.5">
-                  {session.faskesName}
-                </p>
+                <p className="text-[10px] text-slate-600 truncate mt-0.5">{session.faskesName}</p>
               )}
             </div>
           </div>
@@ -244,14 +158,13 @@ export function RoleNav({ session }: RoleNavProps) {
           {/* Navigasi Links */}
           <nav aria-label="Navigasi utama" className="p-4 space-y-1">
             <p className="px-3 text-xs font-black uppercase text-slate-600 tracking-wider mb-2">
-              Menu {roleLabel}
+              Menu {navTheme.label}
             </p>
-            {currentLinks.map((item) => {
+            {navTheme.links.map((item) => {
               const IconComp = item.icon;
-              const isActive =
-                item.href === `/pasien` || item.href === `/nakes` || item.href === `/admin` || item.href === `/staf`
-                  ? pathname === item.href
-                  : pathname?.startsWith(item.href);
+              const isActive = ROLE_ROOT_PATHS.has(item.href)
+                ? pathname === item.href
+                : pathname?.startsWith(item.href);
 
               return (
                 <Link
@@ -294,7 +207,7 @@ export function RoleNav({ session }: RoleNavProps) {
             <span>Keluar Sesi</span>
           </button>
           <p className="text-[11px] text-slate-600 text-center font-medium">
-            JagaMedis v0.3 • 2026
+            JagaMedis v1.0 • 2026
           </p>
         </div>
       </aside>

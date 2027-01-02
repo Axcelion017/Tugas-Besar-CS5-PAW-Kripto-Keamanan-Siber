@@ -8,11 +8,17 @@ import { registerNakesServerAction } from "../features/auth/register-actions";
 describe("Opsi 1 & UX Pasien — Registrasi Nakes e-KYD 100% PostgreSQL & Higiene UI", () => {
   const root = process.cwd();
 
-  it("1. app/(auth)/register/nakes/page.tsx bebas dari localStorage dan MOCK_FASKES/MOCK_KYD_REQUESTS", () => {
-    const src = fs.readFileSync(
-      path.join(root, "app", "(auth)", "register", "nakes", "page.tsx"),
-      "utf-8"
-    );
+  it("1. Registrasi Nakes e-KYD bebas dari localStorage dan MOCK_FASKES/MOCK_KYD_REQUESTS", () => {
+    const src =
+      fs.readFileSync(
+        path.join(root, "features", "auth", "register", "useRegisterNakes.ts"),
+        "utf-8"
+      ) +
+      "\n" +
+      fs.readFileSync(
+        path.join(root, "features", "auth", "register", "RegisterNakesWorkspace.tsx"),
+        "utf-8"
+      );
     expect(src).not.toContain("MOCK_FASKES");
     expect(src).not.toContain("MOCK_KYD_REQUESTS");
     expect(src).not.toContain("getStorageData");
@@ -92,12 +98,18 @@ describe("Opsi 1 & UX Pasien — Registrasi Nakes e-KYD 100% PostgreSQL & Higien
   });
 
   it("3. Halaman Izin Akses, RME, dan Pencarian Faskes bebas emoji kasual dan menjaga kontrak Progressive Disclosure", () => {
-    const rmeSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "pasien", "rekam-medis", "page.tsx"),
-      "utf-8"
-    );
+    const rmeSrc =
+      fs.readFileSync(
+        path.join(root, "features", "medical-records", "patient-history", "PatientHistoryWorkspace.tsx"),
+        "utf-8"
+      ) +
+      "\n" +
+      fs.readFileSync(
+        path.join(root, "features", "medical-records", "patient-history", "PatientRecordCard.tsx"),
+        "utf-8"
+      );
     const consentSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "pasien", "consent", "page.tsx"),
+      path.join(root, "features", "consent", "components", "ConsentManagerWorkspace.tsx"),
       "utf-8"
     );
     const faskesSrc =
@@ -107,7 +119,7 @@ describe("Opsi 1 & UX Pasien — Registrasi Nakes e-KYD 100% PostgreSQL & Higien
       ) +
       "\n" +
       fs.readFileSync(
-        path.join(root, "app", "(dashboard)", "pasien", "faskes", "FaskesCatalogClient.tsx"),
+        path.join(root, "features", "faskes", "components", "FaskesCatalogClient.tsx"),
         "utf-8"
       );
 

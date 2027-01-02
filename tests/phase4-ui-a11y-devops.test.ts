@@ -64,13 +64,13 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
     expect(errorSrc).not.toContain('typeof window !== "undefined" ? getUserSession()');
 
     const profilSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "pasien", "profil", "page.tsx"),
+      path.join(root, "features", "auth", "profile", "PatientKycTab.tsx"),
       "utf-8"
     );
     expect(profilSrc).toContain('className="sr-only"');
 
     const rmePasienSrc = fs.readFileSync(
-      path.join(root, "app", "(dashboard)", "pasien", "rekam-medis", "page.tsx"),
+      path.join(root, "features", "medical-records", "patient-history", "PatientRecordCard.tsx"),
       "utf-8"
     );
     expect(rmePasienSrc).toContain("Rekam Medis Terlindungi");
@@ -111,7 +111,10 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
   });
 
   test("5. Audit Aksesibilitas Label & Landmark (PAW Tugas 1) + Batas Modularitas features/ <= 350 Baris", () => {
-    const loginSrc = fs.readFileSync(path.join(root, "app", "(auth)", "login", "page.tsx"), "utf-8");
+    const loginSrc = fs.readFileSync(
+      path.join(root, "features", "auth", "login", "LoginWorkspace.tsx"),
+      "utf-8"
+    );
     expect(loginSrc).toContain("<main");
     expect(loginSrc).toContain('htmlFor="login-identifier"');
     expect(loginSrc).toContain('id="login-identifier"');
@@ -169,8 +172,8 @@ describe("Fase 4 Quality Gates — WCAG 2.1 AA, Progressive Disclosure, Print Is
     expect(fs.existsSync(path.join(root, "app", "dasbor", "actions.ts"))).toBe(true);
     expect(fs.existsSync(path.join(root, "lib", "layanan", "katalog-item.ts"))).toBe(true);
 
-    // Pastikan /nakes/kunci-digital terhubung di RoleNav & /beranda di top navbar
-    const navSrc = fs.readFileSync(path.join(root, "components", "shared", "RoleNav.tsx"), "utf-8");
+    // Pastikan /nakes/kunci-digital terhubung di konfigurasi navigasi RoleNav & /beranda di top navbar
+    const navSrc = fs.readFileSync(path.join(root, "components", "shared", "nav-config.ts"), "utf-8");
     expect(navSrc).toContain("/nakes/kunci-digital");
     const dashLayoutSrc = fs.readFileSync(
       path.join(root, "app", "(dashboard)", "layout.tsx"),

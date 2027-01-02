@@ -8,7 +8,7 @@ import {
   encryptMedicalRecordPayload,
   isValidMasterKeyHex,
 } from "@/features/medical-records/crypto-service";
-import { Appointment, Patient, EncryptedMedicalImage } from "@/lib/db/mockData";
+import type { Appointment, Patient, EncryptedMedicalImage } from "@/lib/types";
 import { PemeriksaanKlinisSchema } from "@/lib/validations/clinical";
 import {
   submitPemeriksaanKlinisAction,

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db/prisma";
 import { getAuthenticatedSession } from "@/features/auth/guard";
-import { calculateAge } from "@/lib/db/mockData";
+import { calculateAge } from "@/lib/types";
 import type { UserSession } from "@/lib/auth/auth";
 import type { VitalSignMetric } from "@/components/clinical/VitalSignsTrendChart";
 

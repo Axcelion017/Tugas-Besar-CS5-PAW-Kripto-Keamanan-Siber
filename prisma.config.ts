@@ -1,5 +1,10 @@
-import "dotenv/config";
 import { defineConfig } from "prisma/config";
+
+try {
+  process.loadEnvFile?.();
+} catch {
+  // .env lokal opsional; pada CI/Vercel/Docker variabel sudah tersedia di process.env
+}
 
 export default defineConfig({
   schema: "prisma/schema.prisma",

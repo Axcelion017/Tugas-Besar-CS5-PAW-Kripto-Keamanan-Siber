@@ -4,6 +4,80 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2027-01-02 — Fase 4 Final Project `v1.0`: Asesmen Kerentanan (CVSS v4.0), Remediasi `VULN-01..04`, Retest Sebelum vs Sesudah, MITRE ATT&CK, & Kebijakan Keamanan (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Melaksanakan asesmen kerentanan & uji penetrasi terbatas *gray-box* nyata (Sebelum Perbaikan) -> menerapkan remediasi nyata pada `VULN-01..04` -> menjalankan uji ulang (Sesudah Perbaikan) beserta pembaruan bukti `gitleaks`, `npm audit`, `backup-restore-test`, & `evaluate-logs.mjs`, serta menyusun seluruh artefak KKS Final Project (`attack-scenarios.md`, `pentest-scope-authorization.md`, `vulnerability-assessment.md`, `retest-and-control-effectiveness.md`, `security-policy.md`, & `docs/keterlacakan.md` `v1.0`).
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - Perbaikan kode keamanan: `app/api/auth/[...all]/route.ts`, `lib/api/services/session-service.ts` (`VULN-01` dual-key rate limiting), `next.config.ts` (`VULN-02` hapus `'unsafe-eval'` di produksi & `VULN-03` `Cache-Control: no-store, private` + `COOP`/`CORP`), `docker/nginx-unprivileged.conf` (`VULN-04` `proxy_hide_header`).
+  - Artefak KKS & bukti mentah: `security/attack-scenarios.md`, `security/pentest-scope-authorization.md`, `security/vulnerability-assessment.md`, `security/retest-and-control-effectiveness.md`, `security/security-policy.md`, `security/pentest/{before-assessment,after-retest,backup-restore,npm-audit,siem-self-test}-2027-01-02.txt`, `security/{gitleaks.json,secrets-scan.txt,backup-restore.md,firewall-rules.md,README.md}`, `docs/keterlacakan.md`, `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - Seluruh bukti mentah diambil langsung dari eksekusi nyata pada `127.0.0.1:3105` & PostgreSQL 17 lokal: `before-assessment-2027-01-02.txt` (`VULN-01` `401 x7`) -> `after-retest-2027-01-02.txt` (`401 x5 -> 429 x2`, CSP bebas `'unsafe-eval'`, `Cache-Control: no-store, private`, `COOP`/`CORP`, `smoke-test.mjs` `9/9 PASS`), `gitleaks detect` (`59` commits, `0` leaks), `npm audit --omit=dev` (`0` vuln), `backup-restore-test.sh` (`RTO 1s`, `5/5` tabel identik), `evaluate-logs.mjs --self-test` (`TP=4, FP=0, Precision=100%`), `tsc` (`0`), `eslint` (`0`), `test:kripto` (**28/28**), `test:run` + `test:legacy` (**209/209**), & `npm run build` (**60/60**).
+
+---
+
+## 2027-01-02 — Fase 3 Final Project `v1.0`: Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1) (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Memisahkan profil seeding development (`prisma/seed.ts`) dari deployment produksi bersih (`prisma/seed-prod.ts` — `KEP-07` Opsi P1) tanpa akun demo *hardcode*, menyiapkan konfigurasi 1-dashboard Vercel + Neon Storage (`vercel.json`, `npm run vercel-build`, HSTS `VERCEL=1`), menambahkan log SIEM `WARN` pada percobaan pemanggilan demo login terblokir, serta menyusun panduan & templat verifikasi live (`docs/evaluasi/deployment-v1.0.md`).
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `prisma/seed-prod.ts` (baru), `vercel.json` (baru), `docs/evaluasi/deployment-v1.0.md` (baru).
+  - `package.json` (`vercel-build`, `db:seed:prod`), `next.config.ts` (HSTS kondisional `VERCEL=1`), `features/auth/session-actions.ts` (SIEM `WARN` demo login diblokir), `.env.example`, `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `gitleaks dir` (`0` kebocoran), uji *fail-closed* `npx tsx prisma/seed-prod.ts` tanpa env (`SEED_PROD_FAIL_CLOSED_OK`), `npm run test:kripto` (**28/28**), `npm run test:run` (**48/48**), `npm run test:legacy` (**161/161** — total **209/209 tes lulus**), dan `npm run build` (**60/60 halaman lulus**).
+
+---
+
+## 2026-12-29 — Fase 2 Final Project `v1.0`: Kunci `docs/kebutuhan.md`, `docs/arsitektur.md`, `ATTRIBUTION.md`, & OpenAPI `1.0.0` (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Mengunci spesifikasi kebutuhan & kriteria penerimaan terukur (`docs/kebutuhan.md`) sebelum Fase Evaluasi (PAW F1), memutakhirkan arsitektur & kontrak integrasi 3 mata kuliah (`docs/arsitektur.md`), membuat `ATTRIBUTION.md` lengkap di root repositori, serta menaikkan OpenAPI 3.1 ke `1.0.0` dan meregenerasi `docs/api/index.html`.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `docs/kebutuhan.md` (baru — `K-01..K-25`), `docs/arsitektur.md` (baru — topologi pasca-Fase 0/1 & `INT-01..06`), `ATTRIBUTION.md` (baru di root).
+  - `lib/api/openapi/meta.ts` (`version: "1.0.0"`), `docs/api/openapi.yaml` (`version: 1.0.0`), `docs/api/index.html` (regenerasi Redocly `357 KiB`), `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - `npx @redocly/cli lint docs/api/openapi.yaml` (`0` error), `npx @redocly/cli build-docs` (`docs/api/index.html` `357 KiB`), `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `gitleaks dir` (`0` kebocoran), `npm run test:kripto` (**28/28**), `npm run test:run` (**48/48**), `npm run test:legacy` (**161/161** — total **209/209 tes lulus**), dan `npm run build` (**60/60 halaman lulus**).
+
+---
+
+## 2026-12-29 — Fase 1 Final Project `v1.0`: CI/CD GitHub Actions, Docker Hardening, Evaluasi Kripto (`H1`), E2E HIS, & Kesiapan `D1` (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Melaksanakan Fase 1 sesuai `docs/perencanaan/rencana-final-project-v1.0.md`: membangun pipeline CI GitHub Actions 4 job, memperkeras `Dockerfile` (`npm ci`) & `docker-compose.yml` (batas sumber daya & rotasi log), menambahkan evaluasi kriptografi offline `npm run test:kripto` (`CRIT-01..06`), menambah spec Playwright `e2e/his-core.spec.ts`, dan menyiapkan origin HTTPS Vercel (`D1`) di `lib/auth.ts`.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `.github/workflows/ci.yml` (baru), `vitest.kripto.config.mts` (baru), `tests/crypto-evaluation.test.ts` (baru), `e2e/his-core.spec.ts` (baru).
+  - `package.json` (`test:kripto`), `Dockerfile` (`npm ci`), `docker-compose.yml` (`jagamedis:v1.0`, `mem_limit`, `cpus`, `pids_limit`, rotasi `json-file`), `lib/auth.ts` (`VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_URL`, `BETTER_AUTH_TRUSTED_ORIGINS`), `.env.example`, `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - `npm run test:kripto` (**3/3 berkas, 28/28 tes offline lulus** dalam `250ms`), `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `gitleaks dir` pada `.github/`, `e2e/`, `lib/`, & `tests/crypto-evaluation.test.ts` (**0 kebocoran**), `POSTGRES_PASSWORD=ci_verify_only docker compose config --quiet` (exit `0`), `npm run test:run` (**6/6 berkas, 48/48 tes**), `npm run test:legacy` (**21/21 berkas, 161/161 tes** — total **27 berkas, 209/209 tes lulus 100%**), dan `npm run build` (`Next.js 16.5.3`, **60/60 halaman lulus**).
+
+---
+
+## 2026-12-29 — Fase 0 Final Project `v1.0`: Pembersihan `C1`, Refactor SOLID `R1.5`, & Smoke Test (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Melaksanakan Fase 0 sesuai dokumen rencana terkunci (`docs/perencanaan/rencana-final-project-v1.0.md`): pembersihan aman `C1`, dekomposisi SOLID pada `lib/`, `components/`, dan pemisahan fungsional 100% (*domain-driven separation*) seluruh 25 halaman & komponen interaktif aktif di `app/(auth)/` & `app/(dashboard)/` (9 God Pages `> 500 LOC` + 16 halaman aktif lainnya) ke modul kohesif di `features/` (`<= 350 LOC`) serta migrasi 100% impor tipe domain ke `@/lib/types`.
+  2. Menambahkan indeks direktori (`security/README.md`, `docs/evaluasi/README.md`, `docs/ciptaan/README.md`) dan skrip verifikasi deployment `scripts/smoke-test.mjs`.
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - Dihapus (`C1`): `notes/`, `docs/Latihan1.md`, `SPECIFICATION.md`, `docs/image.png`, `docs/PAW/image.png`, `docs/api/redoc.html`, `.DS_Store`, serta `app/(dashboard)/pasien/faskes/FaskesCatalogClient.tsx` (dipindah ke `features/faskes/components/`).
+  - Refactor `lib/`: `lib/types/*`, `prisma/fixtures/seed-{master,clinical,admin}.ts`, `lib/db/mockData.ts`, `lib/api/openapi/*`, `lib/api/openapi-spec.ts`, `lib/crypto/{pem,canonical-payload,ed25519,key-wrapping,aes-text,aes-binary,signature,aes}.ts`, `features/{consent,audit,faskes,tickets,triage}/actions.ts`, `lib/actions/{consent,audit,faskes,ticket,triage}.ts`.
+  - Refactor `components/`: `components/shared/{nav-config,RoleNav,KartuCuaca,TombolKeluar}.tsx`, `components/clinical/print/*`, `components/clinical/calendar/*`.
+  - Refactor 25 halaman & komponen aktif `app/` ke `features/`: `features/auth/{login,register,profile}/*`, `features/appointments/{booking,admission,dpjp-assignment,schedule}/*`, `features/medical-records/{patient-history,patient-record-detail,patient-lookup,offline-sync}/*`, `features/referrals/components/*`, `features/tickets/components/*`, `features/consent/components/*`, `features/audit/components/*`, `features/triage/components/*`, `features/faskes/{components,admin}/*`, `features/admin/{overview,siem,verifications}/*`, dan thin route delegates pada seluruh rute terkait di `app/`.
+  - Operasional & Dokumentasi: `security/README.md`, `docs/evaluasi/README.md`, `docs/ciptaan/README.md`, `scripts/smoke-test.mjs`, `docs/perubahan/refactor-solid-v1.0.md`, `docs/perubahan/README.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`, serta pembaruan jalur inspeksi uji pada `tests/{phase4-ui-a11y-devops,v034-auth-hardening-ux,v035-kyd-register-ui}.test.ts`.
+- **Cara Verifikasi**:
+  - `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), audit LOC & impor (**0 berkas kode `> 500 LOC`**, **0 berkas `features/` `> 350 LOC`**, **0 impor `@/lib/db/mockData`** di kode produksi), `gitleaks dir` seluruh direktori sumber (**0 kebocoran**), `npm run test:run` (**6/6 berkas, 48/48 tes lulus**), `npm run test:legacy` (**20/20 berkas, 155/155 tes lulus** — total **203/203 tes lulus 100%**), dan `npm run build` (`Next.js 16.5.3`, **60/60 halaman lulus**).
+
+---
+
 ## 2026-12-28 — Triase PR Dependabot & Pembaruan Dependensi Terverifikasi (`chore/dependencies`)
 
 - **Tool**: Google Antigravity (Gemini Models)

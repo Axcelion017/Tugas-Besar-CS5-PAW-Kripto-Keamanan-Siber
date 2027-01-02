@@ -46,17 +46,23 @@ export async function authenticateAndCreateSession(
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     request.headers.get("x-real-ip") ||
     "local";
-  const rateLimitKey = `login:api:${clientIp}:${cleanId}`;
-  const rateCheck = checkRateLimit(rateLimitKey, { maxAttempts: 10, windowMs: 60_000 });
+  const ipIdRateKey = `login:api:${clientIp}:${cleanId}`;
+  const accountRateKey = `login:api:account:${cleanId}`;
+  const ipIdCheck = checkRateLimit(ipIdRateKey, { maxAttempts: 10, windowMs: 60_000 });
+  const accountCheck = checkRateLimit(accountRateKey, { maxAttempts: 10, windowMs: 60_000 });
 
-  if (!rateCheck.allowed) {
+  if (!ipIdCheck.allowed || !accountCheck.allowed) {
+    const retryAfterSeconds = Math.max(
+      ipIdCheck.retryAfterSeconds,
+      accountCheck.retryAfterSeconds
+    );
     return {
       ok: false,
       status: 429,
       slug: "rate-limited",
       title: "Too Many Requests",
-      message: `Terlalu banyak percobaan masuk. Coba lagi dalam ${rateCheck.retryAfterSeconds} detik.`,
-      retryAfterSeconds: rateCheck.retryAfterSeconds,
+      message: `Terlalu banyak percobaan masuk. Coba lagi dalam ${retryAfterSeconds} detik.`,
+      retryAfterSeconds,
     };
   }
 
@@ -132,7 +138,8 @@ export async function authenticateAndCreateSession(
     throw error;
   }
 
-  resetRateLimit(rateLimitKey);
+  resetRateLimit(ipIdRateKey);
+  resetRateLimit(accountRateKey);
 
   const built = await buildUserSessionById(dbUser.id);
   if (!built) {
