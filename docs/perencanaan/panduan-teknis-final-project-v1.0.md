@@ -64,10 +64,20 @@ GitHub Pages hanya melayani berkas statis (HTML/CSS/JS). JagaMedis menggunakan *
    - `SIGNING_KEY_WRAP_SECRET` = hasil `openssl rand -hex 32` (64 karakter hex)
    - `NEXT_PUBLIC_ENABLE_DEMO_LOGIN` = `false` *(atau `true` hanya bila diperlukan demo cepat dengan catatan risiko eksplisit; untuk evaluasi/demo disarankan akun uji sintetis dengan password standar yang dicantumkan di teks daring Moodle)*
    - `CUACA_API_URL` = `https://api.open-meteo.com/v1/forecast`
-4. **Seed Data Sintetis Sekali ke Neon** (dari laptop Anda, dengan env menunjuk ke DB Neon):
+4. **Bootstrap Database Produksi Bersih ke Neon (`KEP-07` — Tanpa Akun Demo Hardcode)**:
+   - Jangan jalankan `prisma/seed.ts` (khusus development/lokal) pada database produksi jika ingin DB bersih dari akun demo `budi`/`dr_andi`/`suster_maya`/`admin`.
+   - Sebagai gantinya, gunakan skrip khusus produksi `prisma/seed-prod.ts` (yang akan disiapkan pada awal Fase 3) dengan kredensial kuat dari environment variable (`ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`), dan pastikan `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false` di Vercel:
    ```bash
-   DATABASE_URL="<NEON_DATABASE_URL>" SIGNING_KEY_WRAP_SECRET="<KEK_PROD>" npx tsx prisma/seed.ts
+   # Contoh bootstrap DB produksi bersih (hanya Admin dari env; tanpa password hardcode di repo)
+   DATABASE_URL="<NEON_DATABASE_URL>" \
+   SIGNING_KEY_WRAP_SECRET="<KEK_PROD>" \
+   ADMIN_BOOTSTRAP_EMAIL="admin@jagamedis.local" \
+   ADMIN_BOOTSTRAP_PASSWORD="<PASSWORD_KUAT_ACAK>" \
+   npx tsx prisma/seed-prod.ts
    ```
+   - **Perbedaan Profil Lingkungan (1 Repositori, 1 Tag `v1.0`)**:
+     - **Development / Lokal**: `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=true` + `prisma/seed.ts` (data sintetis lengkap & 4 akun demo untuk pengembangan dan 209 tes otomatis).
+     - **Deployment Produksi (Vercel + Neon)**: `NEXT_PUBLIC_ENABLE_DEMO_LOGIN=false` + `prisma/seed-prod.ts` (DB bersih hanya menyisakan Admin bootstrap; akun uji untuk dosen/SUS dibuat terpisah lewat UI registrasi + verifikasi Admin atau flag env opsional tanpa data pribadi nyata).
 5. **Verifikasi Live HTTPS (1-Perintah Smoke Test + Header Check)**:
    ```bash
    node scripts/smoke-test.mjs https://<nama-proyek>.vercel.app

@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint",
+    "db:seed:prod": "tsx prisma/seed-prod.ts",
     "db:test": "dotenv-cli -e .env.test -- prisma migrate deploy",
     "db:uji": "dotenv-cli -e .env.test -- tsx scripts/cek-db-uji.ts && dotenv-cli -e .env.test -- prisma migrate reset --force && dotenv-cli -e .env.test -- tsx prisma/seed-uji.ts",
     "test": "vitest",

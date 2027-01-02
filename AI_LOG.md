@@ -4,6 +4,20 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2027-01-02 — Fase 3 Final Project `v1.0`: Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1) (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Memisahkan profil seeding development (`prisma/seed.ts`) dari deployment produksi bersih (`prisma/seed-prod.ts` — `KEP-07` Opsi P1) tanpa akun demo *hardcode*, menyiapkan konfigurasi 1-dashboard Vercel + Neon Storage (`vercel.json`, `npm run vercel-build`, HSTS `VERCEL=1`), menambahkan log SIEM `WARN` pada percobaan pemanggilan demo login terblokir, serta menyusun panduan & templat verifikasi live (`docs/evaluasi/deployment-v1.0.md`).
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - `prisma/seed-prod.ts` (baru), `vercel.json` (baru), `docs/evaluasi/deployment-v1.0.md` (baru).
+  - `package.json` (`vercel-build`, `db:seed:prod`), `next.config.ts` (HSTS kondisional `VERCEL=1`), `features/auth/session-actions.ts` (SIEM `WARN` demo login diblokir), `.env.example`, `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - `npx tsc --noEmit` (`0` error), `npm run lint` (`0` error/warning), `gitleaks dir` (`0` kebocoran), uji *fail-closed* `npx tsx prisma/seed-prod.ts` tanpa env (`SEED_PROD_FAIL_CLOSED_OK`), `npm run test:kripto` (**28/28**), `npm run test:run` (**48/48**), `npm run test:legacy` (**161/161** — total **209/209 tes lulus**), dan `npm run build` (**60/60 halaman lulus**).
+
+---
+
 ## 2026-12-29 — Fase 2 Final Project `v1.0`: Kunci `docs/kebutuhan.md`, `docs/arsitektur.md`, `ATTRIBUTION.md`, & OpenAPI `1.0.0` (`final-project/v1.0`)
 
 - **Tool**: Google Antigravity (Gemini Models)

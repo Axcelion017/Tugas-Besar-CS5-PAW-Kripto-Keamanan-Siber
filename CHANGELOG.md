@@ -4,6 +4,18 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [final-project/v1.0 — Fase 3] - 2027-01-02 — Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1)
+
+### Deployment & Pemisahan Profil Lingkungan (`Dev` vs `Prod`)
+- **Bootstrap Database Produksi Bersih (`prisma/seed-prod.ts` & `npm run db:seed:prod`)**: Skrip *idempotent* & *fail-closed* tanpa kata sandi *hardcode* (wajib `ADMIN_BOOTSTRAP_EMAIL` & `ADMIN_BOOTSTRAP_PASSWORD` >= 12 karakter via env). Secara default hanya membuat 1 akun Admin bootstrap + 4 master faskes awal, dengan flag opsional `SEED_UAT_ACCOUNTS=true` + `UAT_TEST_PASSWORD` untuk membuat 3 akun uji sintetis (`pasien_uji`, `nakes_uji` + kunci `Ed25519` terbungkus KEK, `staf_uji`) bagi penilaian dosen & uji SUS.
+- **Konfigurasi Vercel (`vercel.json`, `package.json`, `next.config.ts`)**: Menambahkan `npm run vercel-build` (`prisma generate && prisma migrate deploy && next build`), `vercel.json`, dan header `Strict-Transport-Security` (`max-age=31536000; includeSubDomains`) otomatis saat `VERCEL=1`.
+- **Hardening Demo Login & Panduan Live**: Menambahkan log SIEM `WARN` (`IDOR_BLOCKED`) pada `demoLoginByRoleServerAction` jika dipanggil saat mode demo nonaktif, memperbarui `.env.example`, dan menyusun panduan + templat bukti verifikasi live di `docs/evaluasi/deployment-v1.0.md`.
+
+### Verifikasi
+- `npx tsc --noEmit`: `0` error; `npm run lint`: `0` error/warning; `gitleaks dir` (`prisma/seed-prod.ts`, `vercel.json`, `docs/evaluasi`, `next.config.ts`): `0` kebocoran; uji *fail-closed* `npx tsx prisma/seed-prod.ts` tanpa env: menolak bersih; `npm run test:kripto`: **28/28**; `npm run test:run` + `test:legacy`: **209/209 tes lulus**; `npm run build`: **60/60 halaman lulus**.
+
+---
+
 ## [final-project/v1.0 — Fase 2] - 2026-12-29 — Penguncian Dokumen Kebutuhan, Arsitektur, Atribusi, & OpenAPI `1.0.0`
 
 ### Dokumentasi Kontrak & Rilis
