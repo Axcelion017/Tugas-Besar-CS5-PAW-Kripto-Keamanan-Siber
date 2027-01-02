@@ -1,8 +1,13 @@
 import type { NextConfig } from "next";
 
+const isProduction = process.env.NODE_ENV === "production";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  // Hanya izinkan 'unsafe-eval' pada mode dev untuk React Fast Refresh; hilangkan di produksi (VULN-02 / CWE-79)
+  isProduction
+    ? "script-src 'self' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self' data:",
@@ -38,6 +43,14 @@ const securityHeaders = [
     key: "X-DNS-Prefetch-Control",
     value: "off",
   },
+  {
+    key: "Cross-Origin-Opener-Policy",
+    value: "same-origin",
+  },
+  {
+    key: "Cross-Origin-Resource-Policy",
+    value: "same-origin",
+  },
   ...(process.env.VERCEL === "1"
     ? [
         {
@@ -46,6 +59,13 @@ const securityHeaders = [
         },
       ]
     : []),
+];
+
+const noStoreHeaders = [
+  {
+    key: "Cache-Control",
+    value: "no-store, private",
+  },
 ];
 
 const nextConfig: NextConfig = {
@@ -65,6 +85,14 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/api/v1/:path*",
+        headers: noStoreHeaders,
+      },
+      {
+        source: "/api/auth/:path*",
+        headers: noStoreHeaders,
       },
     ];
   },

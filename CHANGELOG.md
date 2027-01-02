@@ -4,6 +4,22 @@ Semua perubahan besar pada proyek JagaMedis (sebelumnya Resilio-Health) didokume
 
 ---
 
+## [final-project/v1.0 — Fase 4] - 2027-01-02 — Asesmen Kerentanan (CVSS v4.0), Remediasi `VULN-01..04`, Retest Sebelum vs Sesudah, MITRE ATT&CK, & Kebijakan Keamanan (`KKS v1.0`)
+
+### Perbaikan Keamanan Nyata (Penutupan `VULN-01` s.d. `VULN-04`)
+- **`VULN-01` (High, CVSS 4.0 `7.7` — Rate-Limit Bypass via `X-Forwarded-For`)**: Menerapkan **dual-key rate limiting** (per-IP **dan** per-email/identifier target independen dari `X-Forwarded-For`) pada `app/api/auth/[...all]/route.ts` & `lib/api/services/session-service.ts`. Uji ulang (`PROBE-3`) membuktikan 7 permintaan berotasi IP berubah dari `401 x7` menjadi **`401 x5 -> 429 x2`**.
+- **`VULN-02` (Medium, CVSS 4.0 `5.1` — `'unsafe-eval'` pada CSP Produksi)**: Menghapus `'unsafe-eval'` dari `script-src` saat `NODE_ENV === "production"` pada `next.config.ts` (hanya aktif saat `next dev`).
+- **`VULN-03` (Medium, CVSS 4.0 `4.8` — Ketiadaan `Cache-Control: no-store` & Isolasi `COOP`/`CORP`)**: Menambahkan `Cache-Control: no-store, private` pada `/api/v1/:path*` & `/api/auth/:path*` serta `Cross-Origin-Opener-Policy: same-origin` & `Cross-Origin-Resource-Policy: same-origin` di `next.config.ts`.
+- **`VULN-04` (Low, CVSS 4.0 `2.3` — Duplikasi Header Keamanan Nginx)**: Menambahkan `proxy_hide_header X-Frame-Options`, `X-Content-Type-Options`, dan `Referrer-Policy` di `docker/nginx-unprivileged.conf`.
+
+### Artefak & Dokumentasi KKS Final Project (`v1.0`)
+- Menambahkan `security/attack-scenarios.md` (`ATK-01..03` MITRE ATT&CK), `security/pentest-scope-authorization.md`, `security/vulnerability-assessment.md` (CVSS v4.0 + 3 residual risk `RES-01..03`), `security/retest-and-control-effectiveness.md` (Sebelum vs Sesudah + matriks `Risiko -> Kontrol -> Bukti`), `security/security-policy.md` (8 pasal + roadmap `REM-01..05`), log mentah di `security/pentest/*-2027-01-02.txt`, serta memutakhirkan `docs/keterlacakan.md` (`v1.0` + 5 analisis titik lemah integrasi kriptografi), `security/backup-restore.md`, `security/firewall-rules.md`, dan `security/README.md`.
+
+### Verifikasi
+- `gitleaks detect` (`59` commits, `0` leaks), `npm audit --omit=dev` (`0` vulnerabilities), `backup-restore-test.sh` (`RTO 1s`, `5/5` tabel identik), `evaluate-logs.mjs --self-test` (`TP=4, FP=0, Precision=100%`), `smoke-test.mjs` (`9/9 PASS`), `npm run test:kripto` (`28/28`), `test:run` + `test:legacy` (**27/27 berkas, 209/209 tes lulus**), & `npm run build` (**60/60 halaman lulus**).
+
+---
+
 ## [final-project/v1.0 — Fase 3] - 2027-01-02 — Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1)
 
 ### Deployment & Pemisahan Profil Lingkungan (`Dev` vs `Prod`)

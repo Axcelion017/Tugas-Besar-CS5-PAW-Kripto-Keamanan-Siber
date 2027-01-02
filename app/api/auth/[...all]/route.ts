@@ -18,6 +18,18 @@ function ambilIpKlien(request: NextRequest): string {
   return forwarded || realIp || "127.0.0.1";
 }
 
+async function ekstrakEmailTarget(request: NextRequest): Promise<string | null> {
+  try {
+    const body = (await request.clone().json()) as { email?: unknown };
+    if (typeof body?.email === "string" && body.email.trim().length > 0) {
+      return body.email.trim().toLowerCase().slice(0, 120);
+    }
+  } catch {
+    // Abaikan body non-JSON; Better Auth akan menolak permintaan tersebut
+  }
+  return null;
+}
+
 export const GET = handler.GET;
 
 export async function POST(request: NextRequest) {
@@ -25,24 +37,37 @@ export async function POST(request: NextRequest) {
 
   if (pathname === "/api/auth/sign-in/email") {
     const ip = ambilIpKlien(request);
-    const rateKey = `better-auth:sign-in:${ip}`;
-    const rl = checkRateLimit(rateKey, SIGN_IN_RATE_LIMIT);
+    const targetEmail = await ekstrakEmailTarget(request);
+    const ipRateKey = `better-auth:sign-in:ip:${ip}`;
+    const emailRateKey = targetEmail ? `better-auth:sign-in:email:${targetEmail}` : null;
 
-    if (!rl.allowed) {
+    // Dual-key rate limiting (per-IP & per-email target) mencegah bypass melalui rotasi header X-Forwarded-For (VULN-01 / CWE-307)
+    const ipLimit = checkRateLimit(ipRateKey, SIGN_IN_RATE_LIMIT);
+    const emailLimit = emailRateKey
+      ? checkRateLimit(emailRateKey, SIGN_IN_RATE_LIMIT)
+      : { allowed: true, retryAfterSeconds: 0 };
+
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      const retryAfterSeconds = Math.max(
+        ipLimit.retryAfterSeconds,
+        emailLimit.retryAfterSeconds
+      );
       catatKejadian("batas_laju_terlampaui", {
         ip,
         rute: "POST /api/auth/sign-in/email",
-        retryAfterSeconds: rl.retryAfterSeconds,
+        scope: !emailLimit.allowed ? "account" : "ip",
+        retryAfterSeconds,
       });
 
       return problemResponse({
         slug: "rate-limited",
         title: "Too Many Requests",
         status: 429,
-        detail: `Terlalu banyak percobaan masuk gagal. Coba lagi dalam ${rl.retryAfterSeconds} detik.`,
+        detail: `Terlalu banyak percobaan masuk gagal. Coba lagi dalam ${retryAfterSeconds} detik.`,
         instance: pathname,
         headers: {
-          "Retry-After": String(rl.retryAfterSeconds),
+          "Retry-After": String(retryAfterSeconds),
+          "Cache-Control": "no-store, private",
         },
       });
     }
@@ -56,7 +81,8 @@ export async function POST(request: NextRequest) {
         status: 401,
       });
     } else if (response.ok) {
-      resetRateLimit(rateKey);
+      resetRateLimit(ipRateKey);
+      if (emailRateKey) resetRateLimit(emailRateKey);
     }
 
     return response;

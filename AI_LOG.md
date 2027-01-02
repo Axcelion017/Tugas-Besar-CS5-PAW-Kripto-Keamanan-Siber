@@ -4,6 +4,20 @@ Dokumen pencatatan penggunaan asisten kecerdasan buatan (AI) sesuai kebijakan in
 
 ---
 
+## 2027-01-02 — Fase 4 Final Project `v1.0`: Asesmen Kerentanan (CVSS v4.0), Remediasi `VULN-01..04`, Retest Sebelum vs Sesudah, MITRE ATT&CK, & Kebijakan Keamanan (`final-project/v1.0`)
+
+- **Tool**: Google Antigravity (Gemini Models)
+- **Branch**: `final-project/v1.0`
+- **Tujuan**:
+  1. Melaksanakan asesmen kerentanan & uji penetrasi terbatas *gray-box* nyata (Sebelum Perbaikan) -> menerapkan remediasi nyata pada `VULN-01..04` -> menjalankan uji ulang (Sesudah Perbaikan) beserta pembaruan bukti `gitleaks`, `npm audit`, `backup-restore-test`, & `evaluate-logs.mjs`, serta menyusun seluruh artefak KKS Final Project (`attack-scenarios.md`, `pentest-scope-authorization.md`, `vulnerability-assessment.md`, `retest-and-control-effectiveness.md`, `security-policy.md`, & `docs/keterlacakan.md` `v1.0`).
+- **Bagian yang Dihasilkan / Dimodifikasi**:
+  - Perbaikan kode keamanan: `app/api/auth/[...all]/route.ts`, `lib/api/services/session-service.ts` (`VULN-01` dual-key rate limiting), `next.config.ts` (`VULN-02` hapus `'unsafe-eval'` di produksi & `VULN-03` `Cache-Control: no-store, private` + `COOP`/`CORP`), `docker/nginx-unprivileged.conf` (`VULN-04` `proxy_hide_header`).
+  - Artefak KKS & bukti mentah: `security/attack-scenarios.md`, `security/pentest-scope-authorization.md`, `security/vulnerability-assessment.md`, `security/retest-and-control-effectiveness.md`, `security/security-policy.md`, `security/pentest/{before-assessment,after-retest,backup-restore,npm-audit,siem-self-test}-2027-01-02.txt`, `security/{gitleaks.json,secrets-scan.txt,backup-restore.md,firewall-rules.md,README.md}`, `docs/keterlacakan.md`, `docs/perencanaan/rencana-final-project-v1.0.md`, `CHANGELOG.md`, `AGENTS.md`, `AI_LOG.md`.
+- **Cara Verifikasi**:
+  - Seluruh bukti mentah diambil langsung dari eksekusi nyata pada `127.0.0.1:3105` & PostgreSQL 17 lokal: `before-assessment-2027-01-02.txt` (`VULN-01` `401 x7`) -> `after-retest-2027-01-02.txt` (`401 x5 -> 429 x2`, CSP bebas `'unsafe-eval'`, `Cache-Control: no-store, private`, `COOP`/`CORP`, `smoke-test.mjs` `9/9 PASS`), `gitleaks detect` (`59` commits, `0` leaks), `npm audit --omit=dev` (`0` vuln), `backup-restore-test.sh` (`RTO 1s`, `5/5` tabel identik), `evaluate-logs.mjs --self-test` (`TP=4, FP=0, Precision=100%`), `tsc` (`0`), `eslint` (`0`), `test:kripto` (**28/28**), `test:run` + `test:legacy` (**209/209**), & `npm run build` (**60/60**).
+
+---
+
 ## 2027-01-02 — Fase 3 Final Project `v1.0`: Kesiapan Deployment Produksi Bersih (`D1`: Vercel + Neon & `KEP-07` Opsi P1) (`final-project/v1.0`)
 
 - **Tool**: Google Antigravity (Gemini Models)
